@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.IBinder
@@ -55,6 +57,27 @@ class KeeperForegroundService : Service() {
     }
 
     private var currentCount = 0
+    private var foregroundStarted = false
+    private val languagePreferences by lazy {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    private val languageListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == APP_LANGUAGE_KEY) refreshLocalizedNotification()
+    }
+
+    private fun refreshLocalizedNotification() {
+        if (!foregroundStarted) return
+        ensureChannel()
+        val nm = getSystemService(NotificationManager::class.java)
+        // Refresh the existing channel without changing its ID or user settings.
+        nm.getNotificationChannel(RESTART_CHANNEL_ID)?.let { channel ->
+            channel.name = appString(R.string.service_restarts)
+            channel.description = appString(R.string.service_restart_notifications)
+            nm.createNotificationChannel(channel)
+        }
+        nm.notify(NOTIF_ID, buildNotification())
+    }
+
     @Volatile private var logcatProcess: Process? = null
     private var logcatThread: Thread? = null
     private var a11yObserver: ContentObserver? = null
@@ -86,11 +109,11 @@ class KeeperForegroundService : Service() {
         if (items.isEmpty()) return@Runnable
         val distinct = items.distinct()
         if (items.size == 1) {
-            sendNotification(distinct[0], getString(R.string.service_restarted))
+            sendNotification(distinct[0], appString(R.string.service_restarted))
         } else if (distinct.size == 1) {
-            sendNotification(distinct[0], getString(R.string.services_restarted, items.size))
+            sendNotification(distinct[0], appString(R.string.services_restarted, items.size))
         } else {
-            sendNotification(getString(R.string.app_name), getString(R.string.multiple_apps_restarted, items.size, distinct.joinToString(", ")))
+            sendNotification(appString(R.string.app_name), appString(R.string.multiple_apps_restarted, items.size, distinct.joinToString(", ")))
         }
     }
 
@@ -102,6 +125,7 @@ class KeeperForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        languagePreferences.registerOnSharedPreferenceChangeListener(languageListener)
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         startA11yObserver()
         startNotifObserver()
@@ -113,11 +137,19 @@ class KeeperForegroundService : Service() {
         currentCount = intent?.getIntExtra(EXTRA_COUNT, currentCount) ?: currentCount
         ensureChannel()
         startForeground(NOTIF_ID, buildNotification())
+        foregroundStarted = true
         startLogcatMonitor()
         return START_STICKY
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshLocalizedNotification()
+    }
+
     override fun onDestroy() {
+        foregroundStarted = false
+        languagePreferences.unregisterOnSharedPreferenceChangeListener(languageListener)
         super.onDestroy()
         Shizuku.removeBinderReceivedListener(binderReceivedListener)
         stopLogcatMonitor()
@@ -258,9 +290,9 @@ class KeeperForegroundService : Service() {
 
                 val a11yDistinct = a11yNotifApps.distinct()
                 when {
-                    a11yNotifApps.size == 1 -> sendNotification(a11yDistinct[0], getString(R.string.accessibility_reenabled))
-                    a11yNotifApps.size > 1 && a11yDistinct.size == 1 -> sendNotification(a11yDistinct[0], getString(R.string.accessibility_services_reenabled, a11yNotifApps.size))
-                    a11yNotifApps.size > 1 -> sendNotification(getString(R.string.app_name), getString(R.string.accessibility_apps_reenabled, a11yDistinct.joinToString(", ")))
+                    a11yNotifApps.size == 1 -> sendNotification(a11yDistinct[0], appString(R.string.accessibility_reenabled))
+                    a11yNotifApps.size > 1 && a11yDistinct.size == 1 -> sendNotification(a11yDistinct[0], appString(R.string.accessibility_services_reenabled, a11yNotifApps.size))
+                    a11yNotifApps.size > 1 -> sendNotification(appString(R.string.app_name), appString(R.string.accessibility_apps_reenabled, a11yDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
         }.start()
@@ -379,9 +411,9 @@ class KeeperForegroundService : Service() {
 
                 val nlDistinct = notifListenerApps.distinct()
                 when {
-                    notifListenerApps.size == 1 -> sendNotification(nlDistinct[0], getString(R.string.notification_reenabled))
-                    notifListenerApps.size > 1 && nlDistinct.size == 1 -> sendNotification(nlDistinct[0], getString(R.string.notification_listeners_reenabled, notifListenerApps.size))
-                    notifListenerApps.size > 1 -> sendNotification(getString(R.string.app_name), getString(R.string.notification_apps_reenabled, nlDistinct.joinToString(", ")))
+                    notifListenerApps.size == 1 -> sendNotification(nlDistinct[0], appString(R.string.notification_reenabled))
+                    notifListenerApps.size > 1 && nlDistinct.size == 1 -> sendNotification(nlDistinct[0], appString(R.string.notification_listeners_reenabled, notifListenerApps.size))
+                    notifListenerApps.size > 1 -> sendNotification(appString(R.string.app_name), appString(R.string.notification_apps_reenabled, nlDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
         }.start()
@@ -595,8 +627,8 @@ class KeeperForegroundService : Service() {
     private fun sendNotification(title: String, text: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
-            RESTART_CHANNEL_ID, getString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
-        ).apply { description = getString(R.string.service_restart_notifications) }
+            RESTART_CHANNEL_ID, appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = appString(R.string.service_restart_notifications) }
         nm.createNotificationChannel(channel)
 
         val tapIntent = PendingIntent.getActivity(
@@ -621,8 +653,8 @@ class KeeperForegroundService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
-            CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW
-        ).apply { description = getString(R.string.monitor_description) }
+            CHANNEL_ID, appString(R.string.app_name), NotificationManager.IMPORTANCE_LOW
+        ).apply { description = appString(R.string.monitor_description) }
         nm.createNotificationChannel(channel)
     }
 
@@ -632,11 +664,11 @@ class KeeperForegroundService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (currentCount == 0) getString(R.string.no_services_configured)
-                   else resources.getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
+        val text = if (currentCount == 0) appString(R.string.no_services_configured)
+                   else appLanguageResources().getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle(getString(R.string.app_name))
+            .setContentTitle(appString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(tapIntent)
             .setOngoing(true)

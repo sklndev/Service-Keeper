@@ -250,5 +250,8 @@
   "hoursAgo": "{inHours} 小时前",
   "daysAgo": "{inDays} 天前",
   "undo": "撤销",
-  "loadingServicesFailed": "加载服务失败：{error}"
+  "loadingServicesFailed": "加载服务失败：{error}",
+  "language": "语言",
+  "followSystem": "跟随系统",
+  "languageSaveFailed": "保存语言设置失败。"
 }

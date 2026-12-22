@@ -116,7 +116,7 @@ Future<bool> restartService(String packageName, String serviceName) async {
 - Add or update English messages in `lib/l10n/app_en.arb` and Simplified Chinese translations in `lib/l10n/app_zh.arb`.
 - Use named placeholders and ICU plurals for interpolated text. Run `flutter gen-l10n` after editing the ARB files.
 - Localize Android notifications in `android/app/src/main/res/values/strings.xml` and `values-zh/strings.xml`.
-- Verify the English, Chinese and unsupported-locale fallback UI. Keep diagnostic payloads and identifiers compatible with existing logs and backups.
+- Verify the English, Chinese, unsupported-locale fallback UI, and the manual language override in Settings. Keep diagnostic payloads and identifiers compatible with existing logs and backups.
 
 ### Kotlin (Android native)
 

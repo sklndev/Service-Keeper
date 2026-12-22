@@ -59,6 +59,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  String _languageLabel(AppLanguage language) => switch (language) {
+        AppLanguage.system => context.l10n.followSystem,
+        AppLanguage.english => 'English',
+        AppLanguage.simplifiedChinese => '简体中文',
+      };
+
+  Future<void> _chooseLanguage() async {
+    final selected = await showDialog<AppLanguage>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(context.l10n.language),
+        children: [
+          for (final language in AppLanguage.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, language),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_languageLabel(language))),
+                  if (language == appLanguageNotifier.value)
+                    const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (selected == null || !mounted) return;
+    bool saved;
+    try {
+      saved = await saveAppLanguage(selected);
+    } catch (_) {
+      saved = false;
+    }
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.languageSaveFailed)),
+      );
+    }
+  }
+
   Future<void> _setAppColors(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('use_app_colors', value);
@@ -130,6 +171,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         children: [
           _sectionHeader(context, context.l10n.appearance),
+          ValueListenableBuilder<AppLanguage>(
+            valueListenable: appLanguageNotifier,
+            builder: (context, language, _) => ListTile(
+              title: Text(context.l10n.language),
+              subtitle: Text(_languageLabel(language)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _chooseLanguage,
+            ),
+          ),
           SwitchListTile(
             title: Text(context.l10n.colorfulAppCards),
             subtitle: Text(

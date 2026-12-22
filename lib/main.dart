@@ -51,6 +51,9 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   materialYouNotifier.value = prefs.getBool('use_material_you') ?? false;
   colorfulCardsNotifier.value = prefs.getBool('use_app_colors') ?? false;
+  appLanguageNotifier.value = AppLanguage.fromPreference(
+    prefs.getString(appLanguagePreferenceKey),
+  );
 
   if (materialYouNotifier.value) {
     wallpaperSeedNotifier.value = await AppInfoService.getWallpaperSeedColor();
@@ -124,8 +127,11 @@ class ServiceKeeperApp extends StatelessWidget {
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
         return ListenableBuilder(
-          listenable:
-              Listenable.merge([materialYouNotifier, wallpaperSeedNotifier]),
+          listenable: Listenable.merge([
+            materialYouNotifier,
+            wallpaperSeedNotifier,
+            appLanguageNotifier
+          ]),
           builder: (context, _) {
             final useMY = materialYouNotifier.value;
             final seed = wallpaperSeedNotifier.value;
@@ -134,6 +140,7 @@ class ServiceKeeperApp extends StatelessWidget {
               onGenerateTitle: (context) => context.l10n.appName,
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
+              locale: appLanguageNotifier.value.locale,
               debugShowCheckedModeBanner: false,
               theme:
                   _buildLight(useMY ? lightDynamic : null, useMY ? seed : null),

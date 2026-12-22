@@ -712,5 +712,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "language": "Language",
+  "followSystem": "Follow system",
+  "languageSaveFailed": "Failed to save the language preference."
 }

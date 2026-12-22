@@ -146,7 +146,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             if (start.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", start.detail)
                 if (notifEnabled) {
-                    sendNotification(appName, applicationContext.getString(R.string.service_restarted))
+                    sendNotification(appName, applicationContext.appString(R.string.service_restarted))
                 }
             } else {
                 appendAuditEvent(pkg, cls, label, "RESTART_FAILED", "AUTOMATIC", start.detail)
@@ -203,8 +203,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             as NotificationManager
 
         val channel = NotificationChannel(
-            CHANNEL_ID, applicationContext.getString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
-        ).apply { description = applicationContext.getString(R.string.service_restart_notifications) }
+            CHANNEL_ID, applicationContext.appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = applicationContext.appString(R.string.service_restart_notifications) }
         nm.createNotificationChannel(channel)
 
         val tapIntent = android.app.PendingIntent.getActivity(
@@ -228,8 +228,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
 
         val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle(applicationContext.getString(R.string.app_name))
-            .setContentText(applicationContext.getString(R.string.service_restarts))
+            .setContentTitle(applicationContext.appString(R.string.app_name))
+            .setContentText(applicationContext.appString(R.string.service_restarts))
             .setGroup(GROUP_KEY)
             .setGroupSummary(true)
             .setAutoCancel(true)
