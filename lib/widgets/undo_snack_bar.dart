@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 
 SnackBar buildUndoSnackBar({
+  required BuildContext context,
   required String message,
   required VoidCallback onUndo,
   Duration duration = const Duration(seconds: 10),
@@ -8,7 +10,7 @@ SnackBar buildUndoSnackBar({
     SnackBar(
       content: _ProgressContent(message: message, duration: duration),
       duration: duration,
-      action: SnackBarAction(label: 'Undo', onPressed: onUndo),
+      action: SnackBarAction(label: context.l10n.undo, onPressed: onUndo),
     );
 
 class _ProgressContent extends StatefulWidget {

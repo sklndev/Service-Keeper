@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -295,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() => _services = updated);
       final names = uninstalledPkgs.map((p) => p.split('.').last).join(', ');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Removed monitoring for uninstalled app(s): $names'),
+        content: Text(context.l10n.removedUninstalledApps((names).toString())),
         duration: const Duration(seconds: 4),
       ));
     }
@@ -401,16 +402,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (enabledCount == 0) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No enabled services to check')));
+            SnackBar(content: Text(context.l10n.noEnabledServicesToCheck)));
       }
       return;
     }
     final queued = await _system.runMonitorNowForAll();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(
-              'Triggered monitor now for $queued service${queued == 1 ? '' : 's'}')),
+      SnackBar(content: Text(context.l10n.monitorTriggered(queued))),
     );
   }
 
@@ -559,11 +558,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     if (!mounted) return;
     final updates = <String>[];
-    if (changedInterval) updates.add('check interval');
-    if (changedRestart) updates.add('restart fallback');
+    if (changedInterval) updates.add(context.l10n.checkIntervalChange);
+    if (changedRestart) updates.add(context.l10n.restartFallback);
     if (updates.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('$appName: updated ${updates.join(' and ')}'),
+        content: Text(context.l10n.appSettingsUpdated(
+            (appName).toString(), updates.join(context.l10n.andSeparator))),
         duration: const Duration(seconds: 2),
       ));
     }
@@ -638,17 +638,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove service'),
-        content: Text('Stop monitoring "${service.displayLabel}"?'),
+        title: Text(context.l10n.removeService),
+        content: Text(
+            context.l10n.stopMonitoring((service.displayLabel).toString())),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Remove'),
+            child: Text(context.l10n.remove),
           ),
         ],
       ),
@@ -717,8 +718,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final success = ok && nowRunning == true;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(success
-            ? '${service.displayLabel} restarted successfully.'
-            : 'Failed to restart ${service.displayLabel}.'),
+            ? context.l10n
+                .serviceRestartedSuccessfully((service.displayLabel).toString())
+            : context.l10n.failedToRestart((service.displayLabel).toString())),
         backgroundColor: success ? Colors.green : Colors.red,
       ));
     }
@@ -774,12 +776,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ));
       await _loadServices();
       if (mounted) {
-        final hint = service.appRestartEnabled
-            ? null
-            : ' Try enabling app restart fallback in App settings.';
+        final hint =
+            service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
-            'Could not restart ${service.displayLabel}.${hint ?? ''}',
+            context.l10n.couldNotRestart(
+                (service.displayLabel).toString(), (hint ?? '').toString()),
           ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 6),
@@ -815,12 +817,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         lastRestarted: DateTime.now(),
       ));
       if (mounted) {
-        final hint = service.appRestartEnabled
-            ? null
-            : ' Try enabling app restart fallback in App settings.';
+        final hint =
+            service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
-            'Could not restart ${service.displayLabel}.${hint ?? ''}',
+            context.l10n.couldNotRestart(
+                (service.displayLabel).toString(), (hint ?? '').toString()),
           ),
           backgroundColor: Colors.red,
           duration: const Duration(seconds: 6),
@@ -896,15 +898,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final String msg;
       final Color? color;
       if (failCount == 0) {
-        msg =
-            'All $successCount service${successCount == 1 ? '' : 's'} restarted successfully.';
+        msg = context.l10n.allServicesRestarted(successCount);
         color = Colors.green;
       } else if (successCount == 0) {
-        msg =
-            'Failed to restart $failCount service${failCount == 1 ? '' : 's'}.';
+        msg = context.l10n.servicesRestartFailed(failCount);
         color = Colors.red;
       } else {
-        msg = '$successCount restarted, $failCount failed.';
+        msg = context.l10n
+            .restartResults((successCount).toString(), (failCount).toString());
         color = Colors.orange;
       }
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1000,17 +1001,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove app'),
-        content: Text('Stop monitoring all services for "$appName"?'),
+        title: Text(context.l10n.removeApp),
+        content: Text(context.l10n.stopMonitoringApp((appName).toString())),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Remove'),
+            child: Text(context.l10n.remove),
           ),
         ],
       ),
@@ -1035,18 +1036,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove services'),
-        content: Text(
-            'Remove monitoring for ${selected.length} service${selected.length == 1 ? '' : 's'}?'),
+        title: Text(context.l10n.removeServices),
+        content:
+            Text(context.l10n.removeMonitoringForServices(selected.length)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.error),
-            child: const Text('Remove'),
+            child: Text(context.l10n.remove),
           ),
         ],
       ),
@@ -1132,11 +1133,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics…'),
+          Text(context.l10n.gatheringDiagnosticsEllipsis),
         ]),
       ),
     );
@@ -1154,7 +1155,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -1172,11 +1175,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics…'),
+          Text(context.l10n.gatheringDiagnosticsEllipsis),
         ]),
       ),
     );
@@ -1193,7 +1196,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -1230,8 +1235,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(nowEnabled
-            ? 'Notifications enabled for ${service.displayLabel}'
-            : 'Notifications disabled for ${service.displayLabel}'),
+            ? context.l10n
+                .notificationsEnabledFor((service.displayLabel).toString())
+            : context.l10n
+                .notificationsDisabledFor((service.displayLabel).toString())),
         duration: const Duration(seconds: 2),
       ));
     }
@@ -1268,10 +1275,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted) return;
     final appName = _appNameCache[pkg] ?? pkg.split('.').last;
     final label = state == 0
-        ? 'Disabled'
+        ? context.l10n.disabled
         : state == 1
-            ? 'Monitor'
-            : 'Notify';
+            ? context.l10n.monitor
+            : context.l10n.notify;
     final message = '$appName: $label';
 
     Future<void> undoFn() async {
@@ -1286,30 +1293,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     widget.onUndoChange?.call(message, undoFn);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(buildUndoSnackBar(message: message, onUndo: undoFn));
+      ..showSnackBar(buildUndoSnackBar(
+          context: context, message: message, onUndo: undoFn));
   }
 
   void _showShizukuWarning() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Shizuku Required'),
-        content: const Text(
-          'Shizuku is not active. Please:\n\n'
-          '1. Install Shizuku from Play Store\n'
-          '2. Enable it via Wireless Debugging\n'
-          '   (Developer Options → Wireless debugging)\n'
-          '3. Return to this app',
+        title: Text(context.l10n.shizukuRequired),
+        content: Text(
+          context.l10n.shizukuSetupInstructions,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.l10n.ok)),
           FilledButton(
             onPressed: () async {
               Navigator.pop(ctx);
               await widget.onRequestShizukuPermission();
             },
-            child: const Text('Grant Permission'),
+            child: Text(context.l10n.grantPermission),
           ),
         ],
       ),
@@ -1376,55 +1381,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : Colors.black87);
 
     final menuItems = <PopupMenuEntry<String>>[
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'app_settings',
         child: Row(children: [
           Icon(Icons.tune_outlined, size: 16),
           SizedBox(width: 8),
-          Text('App settings'),
+          Text(context.l10n.appSettings),
         ]),
       ),
       const PopupMenuDivider(),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'add_services',
         child: Row(children: [
           Icon(Icons.add, size: 16),
           SizedBox(width: 8),
-          Text('Add services'),
+          Text(context.l10n.addServices),
         ]),
       ),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'restart_all',
         child: Row(children: [
           Icon(Icons.restart_alt_outlined, size: 16),
           SizedBox(width: 8),
-          Text('Restart all'),
+          Text(context.l10n.restartAll),
         ]),
       ),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'view_history',
         child: Row(children: [
           Icon(Icons.history_outlined, size: 16),
           SizedBox(width: 8),
-          Text('View history'),
+          Text(context.l10n.viewHistory),
         ]),
       ),
       const PopupMenuDivider(),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'report_issue',
         child: Row(children: [
           Icon(Icons.bug_report_outlined, size: 16),
           SizedBox(width: 8),
-          Text('Report Issue'),
+          Text(context.l10n.reportIssue),
         ]),
       ),
       const PopupMenuDivider(),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'remove_app',
         child: Row(children: [
           Icon(Icons.delete_outline, size: 16, color: Colors.red),
           SizedBox(width: 8),
-          Text('Remove app', style: TextStyle(color: Colors.red)),
+          Text(context.l10n.removeApp, style: TextStyle(color: Colors.red)),
         ]),
       ),
     ];
@@ -1447,8 +1452,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         now: _now,
       ),
       appColor: appColor,
-      subtitle:
-          '${services.length} service${services.length == 1 ? '' : 's'} monitored • App restart ${appRestartEnabled ? 'on' : 'off'}',
+      subtitle: context.l10n.appMonitoringSummary(
+          services.length,
+          appRestartEnabled
+              ? context.l10n.appRestartOn
+              : context.l10n.appRestartOff),
       groupState: groupState,
       hasIssue: anyIssue,
       onGroupStateChanged: (state) => _setGroupState(pkg, services, state),
@@ -1502,14 +1510,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       child: Row(
         children: [
-          item(0, 'Disabled', cs.errorContainer, cs.onErrorContainer),
+          item(
+              0, context.l10n.disabled, cs.errorContainer, cs.onErrorContainer),
           const SizedBox(width: 6),
-          item(1, 'Monitor', cs.tertiaryContainer, cs.onTertiaryContainer),
+          item(1, context.l10n.monitor, cs.tertiaryContainer,
+              cs.onTertiaryContainer),
           const SizedBox(width: 6),
-          item(2, 'Notify', cs.primaryContainer, cs.onPrimaryContainer),
+          item(2, context.l10n.notify, cs.primaryContainer,
+              cs.onPrimaryContainer),
           const Spacer(),
           Text(
-            'Mode',
+            context.l10n.mode,
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
@@ -1610,12 +1621,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Icon(Icons.settings_suggest,
                 size: 72, color: Theme.of(context).colorScheme.primary),
             const SizedBox(height: 16),
-            Text('No services monitored',
+            Text(context.l10n.noServicesMonitored,
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 8),
             Text(
-              'Tap "Add Service" to browse running Android services '
-              'and select which ones to keep alive.',
+              context.l10n.noMonitoredServicesHint,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,

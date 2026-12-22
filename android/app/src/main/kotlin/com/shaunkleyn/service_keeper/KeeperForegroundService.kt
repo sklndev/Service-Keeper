@@ -86,11 +86,11 @@ class KeeperForegroundService : Service() {
         if (items.isEmpty()) return@Runnable
         val distinct = items.distinct()
         if (items.size == 1) {
-            sendNotification(distinct[0], "Background service was stopped and has been restarted.")
+            sendNotification(distinct[0], getString(R.string.service_restarted))
         } else if (distinct.size == 1) {
-            sendNotification(distinct[0], "${items.size} background services were stopped and have been restarted.")
+            sendNotification(distinct[0], getString(R.string.services_restarted, items.size))
         } else {
-            sendNotification("Service Keeper", "${items.size} background services restarted: ${distinct.joinToString(", ")}.")
+            sendNotification(getString(R.string.app_name), getString(R.string.multiple_apps_restarted, items.size, distinct.joinToString(", ")))
         }
     }
 
@@ -258,9 +258,9 @@ class KeeperForegroundService : Service() {
 
                 val a11yDistinct = a11yNotifApps.distinct()
                 when {
-                    a11yNotifApps.size == 1 -> sendNotification(a11yDistinct[0], "Accessibility access was revoked and has been re-enabled.")
-                    a11yNotifApps.size > 1 && a11yDistinct.size == 1 -> sendNotification(a11yDistinct[0], "${a11yNotifApps.size} accessibility services re-enabled.")
-                    a11yNotifApps.size > 1 -> sendNotification("Service Keeper", "Accessibility access re-enabled for: ${a11yDistinct.joinToString(", ")}.")
+                    a11yNotifApps.size == 1 -> sendNotification(a11yDistinct[0], getString(R.string.accessibility_reenabled))
+                    a11yNotifApps.size > 1 && a11yDistinct.size == 1 -> sendNotification(a11yDistinct[0], getString(R.string.accessibility_services_reenabled, a11yNotifApps.size))
+                    a11yNotifApps.size > 1 -> sendNotification(getString(R.string.app_name), getString(R.string.accessibility_apps_reenabled, a11yDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
         }.start()
@@ -379,9 +379,9 @@ class KeeperForegroundService : Service() {
 
                 val nlDistinct = notifListenerApps.distinct()
                 when {
-                    notifListenerApps.size == 1 -> sendNotification(nlDistinct[0], "Notification access was revoked and has been re-enabled.")
-                    notifListenerApps.size > 1 && nlDistinct.size == 1 -> sendNotification(nlDistinct[0], "${notifListenerApps.size} notification listeners re-enabled.")
-                    notifListenerApps.size > 1 -> sendNotification("Service Keeper", "Notification access re-enabled for: ${nlDistinct.joinToString(", ")}.")
+                    notifListenerApps.size == 1 -> sendNotification(nlDistinct[0], getString(R.string.notification_reenabled))
+                    notifListenerApps.size > 1 && nlDistinct.size == 1 -> sendNotification(nlDistinct[0], getString(R.string.notification_listeners_reenabled, notifListenerApps.size))
+                    notifListenerApps.size > 1 -> sendNotification(getString(R.string.app_name), getString(R.string.notification_apps_reenabled, nlDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
         }.start()
@@ -595,8 +595,8 @@ class KeeperForegroundService : Service() {
     private fun sendNotification(title: String, text: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channel = NotificationChannel(
-            RESTART_CHANNEL_ID, "Service Restarts", NotificationManager.IMPORTANCE_DEFAULT
-        ).apply { description = "Service restart notifications" }
+            RESTART_CHANNEL_ID, getString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
+        ).apply { description = getString(R.string.service_restart_notifications) }
         nm.createNotificationChannel(channel)
 
         val tapIntent = PendingIntent.getActivity(
@@ -621,8 +621,8 @@ class KeeperForegroundService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
-            CHANNEL_ID, "Service Keeper", NotificationManager.IMPORTANCE_LOW
-        ).apply { description = "Service Keeper is actively monitoring background services" }
+            CHANNEL_ID, getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW
+        ).apply { description = getString(R.string.monitor_description) }
         nm.createNotificationChannel(channel)
     }
 
@@ -632,11 +632,11 @@ class KeeperForegroundService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (currentCount == 0) "No services configured"
-                   else "Monitoring $currentCount service${if (currentCount == 1) "" else "s"}"
+        val text = if (currentCount == 0) getString(R.string.no_services_configured)
+                   else resources.getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("Service Keeper")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(tapIntent)
             .setOngoing(true)

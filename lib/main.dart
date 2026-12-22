@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'app_settings_notifier.dart';
+import 'l10n/l10n.dart';
 import 'screens/splash_screen.dart';
 import 'services/app_info_service.dart';
 
@@ -130,7 +131,9 @@ class ServiceKeeperApp extends StatelessWidget {
             final seed = wallpaperSeedNotifier.value;
 
             return MaterialApp(
-              title: 'Service Keeper',
+              onGenerateTitle: (context) => context.l10n.appName,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
               debugShowCheckedModeBanner: false,
               theme:
                   _buildLight(useMY ? lightDynamic : null, useMY ? seed : null),

@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -185,10 +186,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (since == null) return '';
     final d = DateTime.now().difference(since);
     if (d.inDays > 0)
-      return '${d.inDays}d ${d.inHours.remainder(24)}h ${d.inMinutes.remainder(60)}m';
-    if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes.remainder(60)}m';
-    if (d.inMinutes > 0) return '${d.inMinutes}m';
-    return 'just now';
+      return context.l10n.durationDaysHoursMinutes(
+          (d.inDays).toString(),
+          (d.inHours.remainder(24)).toString(),
+          (d.inMinutes.remainder(60)).toString());
+    if (d.inHours > 0)
+      return context.l10n.durationHoursMinutes(
+          (d.inHours).toString(), (d.inMinutes.remainder(60)).toString());
+    if (d.inMinutes > 0)
+      return context.l10n.durationMinutes((d.inMinutes).toString());
+    return context.l10n.justNow;
   }
 
   Widget _buildShizukuBanner() {
@@ -197,11 +204,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final isReady = _shizukuStatus == ShizukuStatus.ready;
     final duration = isReady ? _formatActiveDuration() : '';
     final label = switch (_shizukuStatus) {
-      ShizukuStatus.ready =>
-        'Shizuku active${duration.isNotEmpty ? ' · $duration' : ''}',
-      ShizukuStatus.permissionDenied => 'Shizuku: permission denied',
-      ShizukuStatus.notRunning => 'Shizuku not running',
-      ShizukuStatus.notInstalled => 'Shizuku not installed',
+      ShizukuStatus.ready => context.l10n.shizukuActive(
+          (duration.isNotEmpty ? ' · $duration' : '').toString()),
+      ShizukuStatus.permissionDenied => context.l10n.shizukuPermissionDenied,
+      ShizukuStatus.notRunning => context.l10n.shizukuNotRunning,
+      ShizukuStatus.notInstalled => context.l10n.shizukuNotInstalled,
     };
     final icon = isReady ? Icons.check_circle : Icons.warning_amber;
     return GestureDetector(
@@ -217,7 +224,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   color: color, fontWeight: FontWeight.w600, fontSize: 13)),
           if (!isReady) ...[
             const Spacer(),
-            Text('Tap to fix →', style: TextStyle(color: color, fontSize: 12)),
+            Text(context.l10n.tapToFix,
+                style: TextStyle(color: color, fontSize: 12)),
           ],
         ]),
       ),
@@ -231,19 +239,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       child: Container(
         color: Colors.deepOrange.withValues(alpha: 0.12),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: const Row(children: [
+        child: Row(children: [
           Icon(Icons.battery_alert, color: Colors.deepOrange, size: 18),
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Battery optimization active — checks may be delayed',
+              context.l10n.batteryOptimizationActiveChecksMayBeDelayed,
               style: TextStyle(
                   color: Colors.deepOrange,
                   fontWeight: FontWeight.w600,
                   fontSize: 13),
             ),
           ),
-          Text('Tap to fix →',
+          Text(context.l10n.tapToFix,
               style: TextStyle(color: Colors.deepOrange, fontSize: 12)),
         ]),
       ),
@@ -255,12 +263,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return PageBanner(
       pref: 'monitoring_explainer_dismissed',
       dismissed: false,
-      text:
-          'Service Keeper runs a persistent background watcher that reads Android\'s activity log in real time. '
-          'The moment a monitored service stops Service Keeper detects it and restarts it straight away. '
-          'Interval checking is a safety net: it periodically re-checks all services to catch '
-          'anything the live watcher may have missed (e.g. if Shizuku was briefly offline). '
-          'It\'s optional, but useful as a backup.',
+      text: context.l10n.liveMonitoringInfo,
       onDismiss: () {
         if (mounted) setState(() => _monitoringExplainerDismissed = true);
       },
@@ -280,8 +283,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     return PageBanner(
       pref: 'app_restart_tip_dismissed',
       dismissed: false,
-      text:
-          'Tip: If a service can\'t be started directly, enable app restart fallback in App settings to launch the app instead.',
+      text: context.l10n.restartFallbackTip,
       onDismiss: () {
         if (mounted) setState(() => _appRestartTipDismissed = true);
       },
@@ -348,7 +350,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             children: [
               Icon(Icons.tune, size: 14, color: cs.onSurfaceVariant),
               const SizedBox(width: 6),
-              Text('How the toggle works',
+              Text(context.l10n.howTheToggleWorks,
                   style: tt.labelMedium?.copyWith(
                       fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
               const Spacer(),
@@ -369,22 +371,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 icon: Icons.block_outlined,
                 indicatorColor: cs.outlineVariant,
                 iconColor: cs.onSurfaceVariant,
-                label: 'Off',
-                description: 'Not monitored',
+                label: context.l10n.off,
+                description: context.l10n.notMonitored,
               ),
               stateItem(
                 icon: Icons.visibility,
                 indicatorColor: cs.secondaryContainer,
                 iconColor: cs.onSecondaryContainer,
-                label: 'Monitor',
-                description: 'Silent, no alerts',
+                label: context.l10n.monitor,
+                description: context.l10n.silentNoAlerts,
               ),
               stateItem(
                 icon: Icons.notifications_active,
                 indicatorColor: cs.primaryContainer,
                 iconColor: cs.onPrimaryContainer,
-                label: 'Monitor + Notify',
-                description: 'Watched + alerted',
+                label: context.l10n.monitorNotify,
+                description: context.l10n.watchedAlerted,
               ),
             ],
           ),
@@ -403,19 +405,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       child: Container(
         color: Colors.amber.withValues(alpha: 0.15),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: const Row(children: [
+        child: Row(children: [
           Icon(Icons.notifications_off, color: Colors.amber, size: 18),
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              "Notification permission required — restart alerts won't appear",
+              context.l10n.notificationPermissionWarning,
               style: TextStyle(
                   color: Colors.amber,
                   fontWeight: FontWeight.w600,
                   fontSize: 13),
             ),
           ),
-          Text('Tap to fix →',
+          Text(context.l10n.tapToFix,
               style: TextStyle(color: Colors.amber, fontSize: 12)),
         ]),
       ),
@@ -426,23 +428,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Shizuku Required'),
-        content: const Text(
-          'Shizuku is not active. Please:\n\n'
-          '1. Install Shizuku from Play Store\n'
-          '2. Enable it via Wireless Debugging\n'
-          '   (Developer Options → Wireless debugging)\n'
-          '3. Return to this app',
+        title: Text(context.l10n.shizukuRequired),
+        content: Text(
+          context.l10n.shizukuSetupInstructions,
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.l10n.ok)),
           FilledButton(
             onPressed: () async {
               Navigator.pop(ctx);
               await _requestShizukuPermission();
             },
-            child: const Text('Grant Permission'),
+            child: Text(context.l10n.grantPermission),
           ),
         ],
       ),
@@ -488,13 +487,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       await file.writeAsString(BackupService.encode(data));
       await Share.shareXFiles(
         [XFile(file.path, mimeType: 'application/json')],
-        subject: 'Service Keeper Backup',
+        subject: context.l10n.serviceKeeperBackup,
       );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Backup failed: $e'), backgroundColor: Colors.red),
+              content: Text(context.l10n.backupFailed((e).toString())),
+              backgroundColor: Colors.red),
         );
       }
     }
@@ -544,23 +544,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Restore Backup'),
+          title: Text(context.l10n.restoreBackup),
           content: Text(
-            'This will replace:\n'
-            '• ${currentServices.length} service${currentServices.length == 1 ? '' : 's'} → ${adjustedServices.length} from backup\n'
-            '• Accessibility monitoring: ${adjustedA11yKeys.length} entries\n'
-            '• Notification monitoring: ${adjustedNotifKeys.length} entries\n'
-            '• App settings will be restored\n'
-            '• Audit log: ${backup.auditLog.length} events'
-            '${missingPackages.isNotEmpty ? '\n\n⚠ ${missingPackages.length} app${missingPackages.length == 1 ? '' : 's'} not installed — monitoring disabled' : ''}',
+            context.l10n.restoreConfirmation(
+                currentServices.length,
+                (adjustedServices.length).toString(),
+                (adjustedA11yKeys.length).toString(),
+                (adjustedNotifKeys.length).toString(),
+                (backup.auditLog.length).toString(),
+                missingPackages.isNotEmpty
+                    ? context.l10n.restoreMissingWarning(missingPackages.length)
+                    : ''),
           ),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancel')),
+                child: Text(context.l10n.cancel)),
             FilledButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Restore')),
+                child: Text(context.l10n.restore)),
           ],
         ),
       );
@@ -595,9 +597,12 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Restored ${adjustedServices.length} services'
-              '${missingPackages.isNotEmpty ? ' (${missingPackages.length} missing)' : ''}'
-              ' and ${backup.auditLog.length} history events',
+              context.l10n.restoredServicesAndHistoryEvents(
+                  (adjustedServices.length).toString(),
+                  missingPackages.isNotEmpty
+                      ? context.l10n.restoreMissingCount(missingPackages.length)
+                      : '',
+                  (backup.auditLog.length).toString()),
             ),
           ),
         );
@@ -606,7 +611,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Restore failed: $e'), backgroundColor: Colors.red),
+              content: Text(context.l10n.restoreFailed((e).toString())),
+              backgroundColor: Colors.red),
         );
       }
     }
@@ -628,18 +634,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         leading: _selectionState != null
             ? IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: 'Clear selection',
+                tooltip: context.l10n.clearSelection,
                 onPressed: () => _selectionState?.onClearSelection(),
               )
             : null,
         title: _selectionState != null
-            ? Text('${_selectionState!.count} selected')
-            : const Text('Service Keeper'),
+            ? Text(context.l10n.selected((_selectionState!.count).toString()))
+            : Text(context.l10n.appName),
         actions: _selectionState != null
             ? [
                 IconButton(
                   icon: const Icon(Icons.play_circle_outline),
-                  tooltip: 'Restart selected',
+                  tooltip: context.l10n.restartSelected,
                   onPressed: () => _selectionState?.onRestartSelected(),
                 ),
                 PopupMenuButton<String>(
@@ -666,22 +672,27 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     }
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(
-                        value: 'enable', child: Text('Enable monitoring')),
-                    const PopupMenuItem(
-                        value: 'disable', child: Text('Disable monitoring')),
-                    const PopupMenuItem(
-                        value: 'configure', child: Text('Configure')),
+                    PopupMenuItem(
+                        value: 'enable',
+                        child: Text(context.l10n.enableMonitoring)),
+                    PopupMenuItem(
+                        value: 'disable',
+                        child: Text(context.l10n.disableMonitoring)),
+                    PopupMenuItem(
+                        value: 'configure',
+                        child: Text(context.l10n.configure)),
                     const PopupMenuDivider(),
-                    const PopupMenuItem(
-                        value: 'select_all', child: Text('Select all')),
-                    const PopupMenuItem(
-                        value: 'invert', child: Text('Invert selection')),
+                    PopupMenuItem(
+                        value: 'select_all',
+                        child: Text(context.l10n.selectAll)),
+                    PopupMenuItem(
+                        value: 'invert',
+                        child: Text(context.l10n.invertSelection)),
                     const PopupMenuDivider(),
                     PopupMenuItem(
                       value: 'remove',
-                      child:
-                          Text('Remove', style: TextStyle(color: Colors.red)),
+                      child: Text(context.l10n.remove,
+                          style: TextStyle(color: Colors.red)),
                     ),
                   ],
                 ),
@@ -691,18 +702,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                     _shizukuStatus == ShizukuStatus.ready) ...[
                   IconButton(
                     icon: const Icon(Icons.play_circle_outline),
-                    tooltip: 'Run monitor now',
+                    tooltip: context.l10n.runMonitorNow,
                     onPressed: () => _runMonitorNow?.call(),
                   ),
                   IconButton(
                     icon: const Icon(Icons.refresh),
-                    tooltip: 'Check statuses now',
+                    tooltip: context.l10n.checkStatusesNow,
                     onPressed: () => _checkStatuses?.call(),
                   ),
                 ] else if (_currentIndex != 0)
                   IconButton(
                     icon: const Icon(Icons.refresh),
-                    tooltip: 'Refresh',
+                    tooltip: context.l10n.refresh,
                     onPressed: () => _refreshCallbacks[_currentIndex]?.call(),
                   ),
                 PopupMenuButton<String>(
@@ -739,18 +750,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                         child: Row(children: [
                           const Icon(Icons.undo, size: 18),
                           const SizedBox(width: 8),
-                          Text('Undo: ${_undoLabel ?? 'last action'}'),
+                          Text(context.l10n.undoAction(
+                              _undoLabel ?? context.l10n.lastAction)),
                         ]),
                       ),
                       const PopupMenuDivider(),
                     ],
-                    const PopupMenuItem(
-                        value: 'settings', child: Text('Settings')),
-                    const PopupMenuItem(value: 'backup', child: Text('Backup')),
-                    const PopupMenuItem(
-                        value: 'restore', child: Text('Restore')),
+                    PopupMenuItem(
+                        value: 'settings', child: Text(context.l10n.settings)),
+                    PopupMenuItem(
+                        value: 'backup', child: Text(context.l10n.backup)),
+                    PopupMenuItem(
+                        value: 'restore', child: Text(context.l10n.restore)),
                     const PopupMenuDivider(),
-                    const PopupMenuItem(value: 'about', child: Text('About')),
+                    PopupMenuItem(
+                        value: 'about', child: Text(context.l10n.about)),
                   ],
                 ),
               ],
@@ -812,27 +826,27 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   ? () => _addService?.call()
                   : _showShizukuWarning,
               icon: const Icon(Icons.add),
-              label: const Text('Add Service'),
+              label: Text(context.l10n.addService),
             )
           : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: _onNavTap,
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.apps_outlined),
             selectedIcon: Icon(Icons.apps),
-            label: 'Services',
+            label: context.l10n.services,
           ),
           NavigationDestination(
             icon: Icon(Icons.accessibility_outlined),
             selectedIcon: Icon(Icons.accessibility),
-            label: 'Accessibility',
+            label: context.l10n.accessibility,
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications_outlined),
             selectedIcon: Icon(Icons.notifications),
-            label: 'Notifications',
+            label: context.l10n.notifications,
           ),
         ],
       ),

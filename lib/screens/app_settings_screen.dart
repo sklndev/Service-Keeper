@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 
 class AppSettingsResult {
   final int? customIntervalMinutes;
@@ -34,15 +35,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   int? _customIntervalMinutes;
   late bool _appRestartEnabled;
 
-  static const _presets = [
-    (label: '5 minutes', minutes: 5),
-    (label: '10 minutes', minutes: 10),
-    (label: '15 minutes', minutes: 15),
-    (label: '30 minutes', minutes: 30),
-    (label: '1 hour', minutes: 60),
-    (label: '2 hours', minutes: 120),
-    (label: '4 hours', minutes: 240),
-  ];
+  List<({String label, int minutes})> get _presets => [
+        (label: context.l10n.duration5Minutes, minutes: 5),
+        (label: context.l10n.duration10Minutes, minutes: 10),
+        (label: context.l10n.duration15Minutes, minutes: 15),
+        (label: context.l10n.duration30Minutes, minutes: 30),
+        (label: context.l10n.duration1Hour, minutes: 60),
+        (label: context.l10n.duration2Hours, minutes: 120),
+        (label: context.l10n.duration4Hours, minutes: 240),
+      ];
 
   @override
   void initState() {
@@ -78,11 +79,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       onWillPop: _handleBackNavigation,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('${widget.appName} settings'),
+          title: Text(context.l10n.appSettingsFor((widget.appName).toString())),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, _buildResult()),
-              child: const Text('Done'),
+              child: Text(context.l10n.done),
             ),
           ],
         ),
@@ -102,7 +103,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Changes are saved automatically when you go back. Tap Done to close now.',
+                      context.l10n.autoSaveInfo,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
@@ -111,16 +112,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            Text('Restart behavior',
+            Text(context.l10n.restartBehavior,
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Restart app if a service cannot be started'),
+              title: Text(context.l10n.restartAppIfAServiceCannotBeStarted),
               subtitle: Text(
-                'If direct service start fails (for example JobIntentService), '
-                'Service Keeper will launch the app to recover services.',
+                context.l10n.appRestartFallbackInfo,
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -128,12 +128,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
               onChanged: (v) => setState(() => _appRestartEnabled = v),
             ),
             const SizedBox(height: 24),
-            Text('Check interval',
+            Text(context.l10n.checkInterval,
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text(
-              'Applies to all monitored services in this app.',
+              context.l10n.appCheckIntervalInfo,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -153,7 +153,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Interval checking is disabled globally. Enable it in Settings to use scheduled checks.',
+                        context.l10n.intervalCheckingDisabledInfo,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant),
                       ),
@@ -162,12 +162,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 ),
               ),
             RadioListTile<int>(
-              title:
-                  Text('Default value (${widget.globalIntervalMinutes} min)'),
+              title: Text(context.l10n.defaultIntervalValue(
+                  (widget.globalIntervalMinutes).toString())),
               subtitle: Text(
                 widget.globalIntervalEnabled
-                    ? 'Use the value set in Settings'
-                    : 'Disabled globally',
+                    ? context.l10n.useDefaultInterval
+                    : context.l10n.disabledGlobally,
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -181,7 +181,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                   title: Text(p.label),
                   subtitle: p.minutes < 15
                       ? Text(
-                          'Uses alarm-based scheduling (more aggressive)',
+                          context.l10n.aggressiveScheduling,
                           style: theme.textTheme.bodySmall,
                         )
                       : null,
@@ -206,8 +206,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Intervals under 15 minutes use self-scheduling one-time workers. '
-                        'Android Doze mode may still delay checks during deep sleep.',
+                        context.l10n.shortIntervalDozeWarning,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onTertiaryContainer),
                       ),

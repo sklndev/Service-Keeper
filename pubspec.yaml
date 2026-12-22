@@ -11,6 +11,9 @@ dependencies:
   flutter:
     sdk: flutter
 
+  flutter_localizations:
+    sdk: flutter
+
   # Shizuku bridge
   shizuku_api: ^1.0.2
 
@@ -47,9 +50,6 @@ dependencies:
   # Material You / dynamic color
   dynamic_color: ^1.7.0
 
-  # Rolling toggle switch
-  lite_rolling_switch: ^1.0.1
-
   # Icons
   cupertino_icons: ^1.0.2
   animated_toggle_switch: ^0.8.7
@@ -68,6 +68,7 @@ dependency_overrides:
   workmanager_platform_interface: 0.9.1+1
 
 flutter:
+  generate: true
   uses-material-design: true
   assets:
     - lib/assets/logo-white-no-bg.png

@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -328,7 +329,7 @@ class _AppGroupCardHeaderDelegate extends SliverPersistentHeaderDelegate {
                                       size: 11, color: theme.colorScheme.error),
                                   const SizedBox(width: 3),
                                   Text(
-                                    'App not installed',
+                                    context.l10n.appNotInstalled,
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       fontSize: 10,
                                       color: theme.colorScheme.error,
@@ -533,14 +534,14 @@ class _GroupToggleState extends State<_GroupToggle> {
     final thumbLeft = _thumbLeft(current);
     final dur = dragging ? Duration.zero : const Duration(milliseconds: 250);
 
-    const stateLabels = [
-      'Disabled',
-      'Monitoring',
-      'Monitoring and Notifications'
+    final stateLabels = [
+      context.l10n.disabled,
+      context.l10n.monitoring,
+      context.l10n.monitoringAndNotifications
     ];
 
     return Semantics(
-      label: 'Service monitoring',
+      label: context.l10n.serviceMonitoring,
       value: stateLabels[current],
       increasedValue: current < 2 ? stateLabels[current + 1] : null,
       decreasedValue: current > 0 ? stateLabels[current - 1] : null,

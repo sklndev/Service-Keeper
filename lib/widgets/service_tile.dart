@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/l10n.dart';
 import '../models/monitored_service.dart';
 
 class ServiceTile extends StatefulWidget {
@@ -92,21 +93,24 @@ class _ServiceTileState extends State<ServiceTile> {
   }
 
   String _statusLabel() {
-    if (widget.isRestarting) return 'Restarting';
+    if (widget.isRestarting) return context.l10n.restarting;
     return switch (widget.service.state) {
-      ServiceState.running => 'Running',
-      ServiceState.crashed => 'Not Running',
-      ServiceState.stopped => 'Disabled',
-      ServiceState.unknown => 'Unknown',
+      ServiceState.running => context.l10n.running,
+      ServiceState.crashed => context.l10n.notRunning,
+      ServiceState.stopped => context.l10n.disabled,
+      ServiceState.unknown => context.l10n.unknown,
     };
   }
 
   String _intervalLabel() {
     final minutes = widget.effectiveIntervalMinutes;
     final suffix =
-        widget.service.customIntervalMinutes != null ? ' (custom)' : '';
-    if (minutes < 60) return 'Every ${minutes}m$suffix';
-    return 'Every ${minutes ~/ 60}h$suffix';
+        widget.service.customIntervalMinutes != null ? context.l10n.custom : '';
+    if (minutes < 60)
+      return context.l10n
+          .everyMinutes((minutes).toString(), (suffix).toString());
+    return context.l10n
+        .everyHours((minutes ~/ 60).toString(), (suffix).toString());
   }
 
   double _progressValue(DateTime now) {
@@ -121,16 +125,21 @@ class _ServiceTileState extends State<ServiceTile> {
 
   String _nextCheckLabel(DateTime now) {
     if (!widget.service.enabled) return '';
-    if (widget.service.lastChecked == null) return 'Pending first check';
+    if (widget.service.lastChecked == null)
+      return context.l10n.pendingFirstCheck;
     final elapsed = now.difference(widget.service.lastChecked!);
     final remaining =
         Duration(minutes: widget.effectiveIntervalMinutes) - elapsed;
-    if (remaining.inSeconds <= 0) return 'Check pending';
+    if (remaining.inSeconds <= 0) return context.l10n.checkPending;
     final m = remaining.inMinutes;
     final s = remaining.inSeconds % 60;
-    if (m >= 60) return 'Next check in ${m ~/ 60}h ${m % 60}m';
-    if (m > 0) return 'Next check in ${m}m ${s}s';
-    return 'Next check in ${s}s';
+    if (m >= 60)
+      return context.l10n
+          .nextCheckHoursMinutes((m ~/ 60).toString(), (m % 60).toString());
+    if (m > 0)
+      return context.l10n
+          .nextCheckMinutesSeconds((m).toString(), (s).toString());
+    return context.l10n.nextCheckSeconds((s).toString());
   }
 
   @override
@@ -252,7 +261,7 @@ class _ServiceTileState extends State<ServiceTile> {
                         const SizedBox(width: 5),
                         Icon(
                           Icons.open_in_browser,
-                          semanticLabel: 'App restart enabled',
+                          semanticLabel: context.l10n.appRestartEnabled,
                           size: 16,
                           color: theme.colorScheme.onSurfaceVariant
                               .withValues(alpha: 0.6),
@@ -262,7 +271,9 @@ class _ServiceTileState extends State<ServiceTile> {
                     if (widget.service.lastChecked != null) ...[
                       const SizedBox(height: 2),
                       Text(
-                        'Last checked: ${_formatTime(widget.service.lastChecked!)}',
+                        context.l10n.lastChecked(
+                            (_formatTime(widget.service.lastChecked!))
+                                .toString()),
                         style:
                             theme.textTheme.bodySmall?.copyWith(fontSize: 10),
                       ),
@@ -270,7 +281,9 @@ class _ServiceTileState extends State<ServiceTile> {
                     if (widget.service.lastRestarted != null) ...[
                       const SizedBox(height: 2),
                       Text(
-                        'Last restarted: ${_formatTime(widget.service.lastRestarted!)}',
+                        context.l10n.lastRestarted(
+                            (_formatTime(widget.service.lastRestarted!))
+                                .toString()),
                         style:
                             theme.textTheme.bodySmall?.copyWith(fontSize: 10),
                       ),
@@ -298,7 +311,7 @@ class _ServiceTileState extends State<ServiceTile> {
                           const SizedBox(width: 3),
                           Flexible(
                             child: Text(
-                              'Enable app restart fallback in App settings to recover this service.',
+                              context.l10n.recoverServiceHint,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 fontSize: 10,
                                 color: theme.colorScheme.error
@@ -357,18 +370,21 @@ class _ServiceTileState extends State<ServiceTile> {
                       if (v == 'remove') widget.onRemove?.call();
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
-                          value: 'configure', child: Text('Configure')),
-                      const PopupMenuItem(
-                          value: 'restart', child: Text('Restart now')),
-                      const PopupMenuItem(
-                          value: 'history', child: Text('View history')),
+                      PopupMenuItem(
+                          value: 'configure',
+                          child: Text(context.l10n.configure)),
+                      PopupMenuItem(
+                          value: 'restart',
+                          child: Text(context.l10n.restartNow)),
+                      PopupMenuItem(
+                          value: 'history',
+                          child: Text(context.l10n.viewHistory)),
                       PopupMenuItem(
                         value: 'toggle_notifications',
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Notifications'),
+                            Text(context.l10n.notifications),
                             IgnorePointer(
                               child: Transform.scale(
                                 scale: 0.8,
@@ -383,19 +399,19 @@ class _ServiceTileState extends State<ServiceTile> {
                         ),
                       ),
                       const PopupMenuDivider(),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'report_issue',
                         child: Row(
                           children: [
                             Icon(Icons.bug_report_outlined, size: 16),
                             SizedBox(width: 8),
-                            Text('Report Issue'),
+                            Text(context.l10n.reportIssue),
                           ],
                         ),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                           value: 'remove',
-                          child: Text('Remove',
+                          child: Text(context.l10n.remove,
                               style: TextStyle(color: Colors.red))),
                     ],
                   ),
@@ -437,9 +453,11 @@ class _ServiceTileState extends State<ServiceTile> {
 
   String _formatTime(DateTime dt) {
     final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return 'just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) return context.l10n.justNow;
+    if (diff.inMinutes < 60)
+      return context.l10n.minutesAgo((diff.inMinutes).toString());
+    if (diff.inHours < 24)
+      return context.l10n.hoursAgo((diff.inHours).toString());
+    return context.l10n.daysAgo((diff.inDays).toString());
   }
 }

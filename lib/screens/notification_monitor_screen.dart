@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -252,8 +253,8 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       final label = serviceClass.split('.').last;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(nowMonitored
-            ? 'Now monitoring $label'
-            : 'Stopped monitoring $label'),
+            ? context.l10n.nowMonitoring((label).toString())
+            : context.l10n.stoppedMonitoring((label).toString())),
         duration: const Duration(seconds: 2),
       ));
     }
@@ -320,18 +321,18 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Permission Required'),
+        title: Text(context.l10n.permissionRequired),
         content: Text(
-          '$appName needs its Notification Listener permission granted in Android Settings '
-          'before Service Keeper can monitor it.\n\nOpen Android Settings now?',
+          context.l10n
+              .notificationListenerPermissionRequired((appName).toString()),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Open Settings')),
+              child: Text(context.l10n.openSettings)),
         ],
       ),
     );
@@ -352,11 +353,11 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics...'),
+          Text(context.l10n.gatheringDiagnostics),
         ]),
       ),
     );
@@ -384,7 +385,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -405,11 +408,11 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics...'),
+          Text(context.l10n.gatheringDiagnostics),
         ]),
       ),
     );
@@ -444,7 +447,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -496,8 +501,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     final monitoredCount = services
         .where((s) => _monitoredKeys.contains('$pkg/${s.serviceClass}'))
         .length;
-    if (monitoredCount == 0) return 'Not monitored';
-    return '$monitoredCount of ${services.length} monitored';
+    if (monitoredCount == 0) return context.l10n.notMonitored;
+    return context.l10n
+        .ofMonitored((monitoredCount).toString(), (services.length).toString());
   }
 
   Widget _buildServiceTile(
@@ -578,13 +584,13 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                 _reportServiceIssue(pkg, svc.appName, svc.serviceClass);
               }
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'history',
                 child: Row(children: [
                   Icon(Icons.history, size: 18),
                   SizedBox(width: 8),
-                  Text('History'),
+                  Text(context.l10n.history),
                 ]),
               ),
               PopupMenuItem(
@@ -592,7 +598,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                 child: Row(children: [
                   Icon(Icons.security_outlined, size: 18),
                   SizedBox(width: 8),
-                  Text('Manage permission'),
+                  Text(context.l10n.managePermission),
                 ]),
               ),
               PopupMenuDivider(),
@@ -601,7 +607,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                 child: Row(children: [
                   Icon(Icons.bug_report_outlined, size: 18),
                   SizedBox(width: 8),
-                  Text('Report Issue'),
+                  Text(context.l10n.reportIssue),
                 ]),
               ),
             ],
@@ -628,8 +634,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         PageBanner(
           pref: 'notif_perm_info_dismissed',
           dismissed: _permInfoDismissed,
-          text: 'The apps listed here support Notification Listeners. '
-              'Before Service Keeper can monitor one, its permission must be granted in Android Settings.',
+          text: context.l10n.notificationListenerPermissionInfo,
           onDismiss: () async {
             if (mounted) setState(() => _permInfoDismissed = true);
           },
@@ -645,9 +650,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         PageBanner(
           pref: 'notif_revoke_banner_dismissed',
           dismissed: _revokeBannerDismissed,
-          text:
-              'Disabling monitoring here does not revoke the app\'s Android notification listener permission. '
-              'To revoke, go to Android Settings.',
+          text: context.l10n.notificationListenerPermissionRevocationInfo,
           icon: Icons.info,
           onDismiss: () async {
             if (mounted) setState(() => _revokeBannerDismissed = true);
@@ -662,8 +665,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         ),
         Expanded(
           child: pkgs.isEmpty
-              ? const Center(
-                  child: Text('No third-party notification listeners found.'))
+              ? Center(
+                  child:
+                      Text(context.l10n.noThirdPartyNotificationListenersFound))
               : CustomScrollView(
                   slivers: [
                     for (final pkg in pkgs) ...[
@@ -682,13 +686,13 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                         hasIssue: _hasIssue(pkg, groups[pkg]!),
                         onGroupStateChanged: (state) =>
                             _setGroupState(pkg, groups[pkg]!, state),
-                        menuItems: const [
+                        menuItems: [
                           PopupMenuItem(
                             value: 'history',
                             child: Row(children: [
                               Icon(Icons.history, size: 18),
                               SizedBox(width: 8),
-                              Text('History'),
+                              Text(context.l10n.history),
                             ]),
                           ),
                           PopupMenuItem(
@@ -696,7 +700,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                             child: Row(children: [
                               Icon(Icons.security_outlined, size: 18),
                               SizedBox(width: 8),
-                              Text('Manage permission'),
+                              Text(context.l10n.managePermission),
                             ]),
                           ),
                           PopupMenuDivider(),
@@ -705,7 +709,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
                             child: Row(children: [
                               Icon(Icons.bug_report_outlined, size: 18),
                               SizedBox(width: 8),
-                              Text('Report Issue'),
+                              Text(context.l10n.reportIssue),
                             ]),
                           ),
                         ],
@@ -763,7 +767,7 @@ class _StatusChip extends StatelessWidget {
             size: 11, color: enabled ? activeColor : cs.onSurfaceVariant),
         const SizedBox(width: 3),
         Text(
-          enabled ? 'Active' : 'Inactive',
+          enabled ? context.l10n.active : context.l10n.inactive,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,

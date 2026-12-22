@@ -241,7 +241,7 @@ class MainActivity : FlutterActivity() {
                     val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
                     val channelId = "service_keeper_restarts"
                     val ch = android.app.NotificationChannel(
-                        channelId, "Service Restarts", android.app.NotificationManager.IMPORTANCE_DEFAULT
+                        channelId, getString(R.string.service_restarts), android.app.NotificationManager.IMPORTANCE_DEFAULT
                     )
                     nm.createNotificationChannel(ch)
                     val tapIntent = android.app.PendingIntent.getActivity(
@@ -253,8 +253,8 @@ class MainActivity : FlutterActivity() {
                     )
                     val notif = androidx.core.app.NotificationCompat.Builder(this, channelId)
                         .setSmallIcon(android.R.drawable.ic_menu_manage)
-                        .setContentTitle("Shizuku Offline")
-                        .setContentText("Shizuku stopped running. Service monitoring has paused.")
+                        .setContentTitle(getString(R.string.shizuku_offline))
+                        .setContentText(getString(R.string.shizuku_stopped))
                         .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)
                         .setContentIntent(tapIntent)
                         .setAutoCancel(true)

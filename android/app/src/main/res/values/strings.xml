@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Service Keeper</string>
+    <string name="service_restarts">Service Restarts</string>
+    <string name="service_restart_notifications">Service restart notifications</string>
+    <string name="monitor_description">Service Keeper is actively monitoring background services</string>
+    <string name="service_restarted">Background service was stopped and has been restarted.</string>
+    <string name="services_restarted">%1$d background services were stopped and have been restarted.</string>
+    <string name="multiple_apps_restarted">%1$d background services restarted: %2$s.</string>
+    <string name="accessibility_reenabled">Accessibility access was revoked and has been re-enabled.</string>
+    <string name="accessibility_services_reenabled">%1$d accessibility services re-enabled.</string>
+    <string name="accessibility_apps_reenabled">Accessibility access re-enabled for: %1$s.</string>
+    <string name="notification_reenabled">Notification access was revoked and has been re-enabled.</string>
+    <string name="notification_listeners_reenabled">%1$d notification listeners re-enabled.</string>
+    <string name="notification_apps_reenabled">Notification access re-enabled for: %1$s.</string>
+    <string name="no_services_configured">No services configured</string>
+    <string name="shizuku_offline">Shizuku Offline</string>
+    <string name="shizuku_stopped">Shizuku stopped running. Service monitoring has paused.</string>
+    <plurals name="monitoring_service_count">
+        <item quantity="one">Monitoring %d service</item>
+        <item quantity="other">Monitoring %d services</item>
+    </plurals>
+</resources>

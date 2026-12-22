@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../models/audit_event.dart';
 import '../models/monitored_service.dart';
 import '../services/database_service.dart';
@@ -10,13 +11,13 @@ enum AuditFilter { all, restarts, settings, notifications, lifecycle }
 class ServiceAuditScreen extends StatefulWidget {
   final String _packageName;
   final String? _serviceClass;
-  final String _title;
+  final String _appLabel;
   final AuditCategory _category;
 
   ServiceAuditScreen({super.key, required MonitoredService service})
       : _packageName = service.packageName,
         _serviceClass = service.serviceClass,
-        _title = '${service.displayLabel} — History',
+        _appLabel = service.displayLabel,
         _category = AuditCategory.service;
 
   const ServiceAuditScreen.forApp({
@@ -25,7 +26,7 @@ class ServiceAuditScreen extends StatefulWidget {
     required String appName,
   })  : _packageName = packageName,
         _serviceClass = null,
-        _title = '$appName — History',
+        _appLabel = appName,
         _category = AuditCategory.service;
 
   const ServiceAuditScreen.forAccessibility({
@@ -35,7 +36,7 @@ class ServiceAuditScreen extends StatefulWidget {
     required String appName,
   })  : _packageName = packageName,
         _serviceClass = serviceClass,
-        _title = '$appName — Accessibility History',
+        _appLabel = appName,
         _category = AuditCategory.accessibility;
 
   const ServiceAuditScreen.forNotification({
@@ -45,7 +46,7 @@ class ServiceAuditScreen extends StatefulWidget {
     required String appName,
   })  : _packageName = packageName,
         _serviceClass = serviceClass,
-        _title = '$appName — Notification History',
+        _appLabel = appName,
         _category = AuditCategory.notification;
 
   @override
@@ -80,11 +81,18 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
   Widget build(BuildContext context) {
     final filtered = _events.where(_matchesFilter).toList();
     return Scaffold(
-      appBar: AppBar(title: Text(widget._title)),
+      appBar: AppBar(
+          title: Text(switch (widget._category) {
+        AuditCategory.service => context.l10n.historyFor(widget._appLabel),
+        AuditCategory.accessibility =>
+          context.l10n.accessibilityHistory(widget._appLabel),
+        AuditCategory.notification =>
+          context.l10n.notificationHistory(widget._appLabel),
+      })),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _events.isEmpty
-              ? const Center(child: Text('No events recorded yet.'))
+              ? Center(child: Text(context.l10n.noEventsRecordedYet))
               : Column(
                   children: [
                     Padding(
@@ -95,20 +103,23 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            _filterChip(AuditFilter.all, 'All'),
-                            _filterChip(AuditFilter.restarts, 'Restarts'),
-                            _filterChip(AuditFilter.settings, 'Settings'),
+                            _filterChip(AuditFilter.all, context.l10n.all),
                             _filterChip(
-                                AuditFilter.notifications, 'Notifications'),
-                            _filterChip(AuditFilter.lifecycle, 'Lifecycle'),
+                                AuditFilter.restarts, context.l10n.restarts),
+                            _filterChip(
+                                AuditFilter.settings, context.l10n.settings),
+                            _filterChip(AuditFilter.notifications,
+                                context.l10n.notifications),
+                            _filterChip(
+                                AuditFilter.lifecycle, context.l10n.lifecycle),
                           ],
                         ),
                       ),
                     ),
                     Expanded(
                       child: filtered.isEmpty
-                          ? const Center(
-                              child: Text('No events match this filter.'))
+                          ? Center(
+                              child: Text(context.l10n.noEventsMatchThisFilter))
                           : ListView.separated(
                               itemCount: filtered.length,
                               separatorBuilder: (_, __) =>
@@ -150,14 +161,31 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     };
   }
 
+  String _serviceEventLabel(AuditEventType type) => switch (type) {
+        AuditEventType.detectedStopped => context.l10n.detectedStopped,
+        AuditEventType.restartAttempted => context.l10n.restartAttempted,
+        AuditEventType.restartSuccess => context.l10n.restartedSuccessfully,
+        AuditEventType.restartFailed => context.l10n.restartFailed,
+        AuditEventType.added => context.l10n.addedToMonitoring,
+        AuditEventType.removed => context.l10n.removedFromMonitoring,
+        AuditEventType.enabled => context.l10n.monitoringEnabled,
+        AuditEventType.disabled => context.l10n.monitoringDisabled,
+        AuditEventType.notificationsEnabled =>
+          context.l10n.notificationsEnabled,
+        AuditEventType.notificationsDisabled =>
+          context.l10n.notificationsDisabled,
+        AuditEventType.intervalChanged => context.l10n.checkIntervalChanged,
+        AuditEventType.configChanged => context.l10n.configChanged,
+      };
+
   String _eventLabel(AuditEventType t) {
-    if (widget._category == AuditCategory.service) return t.label;
+    if (widget._category == AuditCategory.service) return _serviceEventLabel(t);
     return switch (t) {
-      AuditEventType.detectedStopped => 'Access revoked',
-      AuditEventType.restartAttempted => 'Re-enable attempted',
-      AuditEventType.restartSuccess => 'Access re-enabled',
-      AuditEventType.restartFailed => 'Re-enable failed',
-      _ => t.label,
+      AuditEventType.detectedStopped => context.l10n.accessRevoked,
+      AuditEventType.restartAttempted => context.l10n.reEnableAttempted,
+      AuditEventType.restartSuccess => context.l10n.accessReEnabled,
+      AuditEventType.restartFailed => context.l10n.reEnableFailed,
+      _ => _serviceEventLabel(t),
     };
   }
 
@@ -189,7 +217,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  'Fallback',
+                  context.l10n.fallback,
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -209,7 +237,9 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  e.trigger == AuditTrigger.automatic ? 'Auto' : 'Manual',
+                  e.trigger == AuditTrigger.automatic
+                      ? context.l10n.auto
+                      : context.l10n.manual,
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -287,8 +317,8 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     final diff = now.difference(dt);
     final time =
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    if (diff.inDays == 0) return 'Today $time';
-    if (diff.inDays == 1) return 'Yesterday $time';
+    if (diff.inDays == 0) return context.l10n.today((time).toString());
+    if (diff.inDays == 1) return context.l10n.yesterday((time).toString());
     return '${dt.day}/${dt.month}/${dt.year} $time';
   }
 }

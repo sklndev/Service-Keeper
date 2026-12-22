@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">服务守护</string>
+    <string name="service_restarts">服务重启提醒</string>
+    <string name="service_restart_notifications">服务重启通知</string>
+    <string name="monitor_description">服务守护正在监控后台服务</string>
+    <string name="service_restarted">后台服务已停止并已重新启动。</string>
+    <string name="services_restarted">已重新启动 %1$d 个停止的后台服务。</string>
+    <string name="multiple_apps_restarted">已重启 %1$d 个后台服务：%2$s。</string>
+    <string name="accessibility_reenabled">无障碍权限已撤销并重新启用。</string>
+    <string name="accessibility_services_reenabled">已重新启用 %1$d 个无障碍服务。</string>
+    <string name="accessibility_apps_reenabled">已重新启用无障碍权限：%1$s。</string>
+    <string name="notification_reenabled">通知访问权限已撤销并重新启用。</string>
+    <string name="notification_listeners_reenabled">已重新启用 %1$d 个通知监听服务。</string>
+    <string name="notification_apps_reenabled">已重新启用通知权限：%1$s。</string>
+    <string name="no_services_configured">尚未配置服务</string>
+    <string name="shizuku_offline">Shizuku 已离线</string>
+    <string name="shizuku_stopped">Shizuku 已停止运行，服务监控已暂停。</string>
+    <plurals name="monitoring_service_count">
+        <item quantity="other">正在监控 %d 个服务</item>
+    </plurals>
+</resources>
