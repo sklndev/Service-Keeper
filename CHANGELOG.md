@@ -4,9 +4,10 @@
 
 ### Changed
 - **New app ID**: Service Keeper is now `me.skln.servicekeeper` instead of `com.shaunkleyn.service_keeper`. Android installs it next to the old app instead of updating it.
-- **Permanent signing key**: from this version on, updates install over each other without uninstalling first.
+- **Permanent signing key**: from this version on, updates install over each other without uninstalling first. This also works between the smaller per-device APKs and the universal one.
 
 ### Added
+- **Welcome screen** on the first start, with a button to switch between English and Simplified Chinese. The same button is on the screens for moving from the old app.
 - **Guided move from the old app**: if the old app is installed, Service Keeper shows you how to share its backup, imports your monitors, settings and history, explains the Shizuku permission it needs, and removes the old app.
 
 ### Fixed

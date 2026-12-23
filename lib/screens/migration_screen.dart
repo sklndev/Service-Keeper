@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/old_app_migration_service.dart';
 import '../services/shizuku_service.dart';
+import '../widgets/language_toggle.dart';
 
 /// Guides the user from the old app: bring data over, import it, remove the old app.
 class MigrationScreen extends StatefulWidget {
@@ -103,10 +104,17 @@ class _MigrationScreenState extends State<MigrationScreen>
             : ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
-                  if (state.step != MigrationStep.done)
-                    Text(l10n.migrationProgress(state.step.index + 1),
-                        style: theme.textTheme.labelLarge
-                            ?.copyWith(color: theme.colorScheme.primary)),
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                          state.step == MigrationStep.done
+                              ? ''
+                              : l10n.migrationProgress(state.step.index + 1),
+                          style: theme.textTheme.labelLarge
+                              ?.copyWith(color: theme.colorScheme.primary)),
+                    ),
+                    const LanguageToggle(),
+                  ]),
                   const SizedBox(height: 8),
                   ..._content(state),
                   if (_error != null) ...[
@@ -141,7 +149,7 @@ class _MigrationScreenState extends State<MigrationScreen>
     final paragraphs = switch (state.step) {
       MigrationStep.bringData => [
           l10n.migrationBringBody,
-          l10n.migrationBringSteps,
+          l10n.migrationBringSteps(state.importLabel),
         ],
       MigrationStep.confirmImport => [
           if (incoming != null) ...[

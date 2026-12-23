@@ -24,7 +24,12 @@ class MigrationState {
   final IncomingBackup? incoming;
   final DateTime? importedAt;
 
-  const MigrationState(this.step, this.incoming, this.importedAt);
+  /// This app's name in the share menu. Follows Android's language, which can
+  /// differ from the language chosen in the app.
+  final String importLabel;
+
+  const MigrationState(
+      this.step, this.incoming, this.importedAt, this.importLabel);
 }
 
 /// Moves a user over from the app's previous ID, com.shaunkleyn.service_keeper.
@@ -113,7 +118,9 @@ class OldAppMigrationService {
       imported: importedAt != null,
       hasBackup: incoming != null,
     );
-    return MigrationState(step, incoming, importedAt);
+    final importLabel = await _invoke<String>('importLabel') ??
+        'Import into new Service Keeper';
+    return MigrationState(step, incoming, importedAt, importLabel);
   }
 
   Future<int> currentServiceCount() async =>

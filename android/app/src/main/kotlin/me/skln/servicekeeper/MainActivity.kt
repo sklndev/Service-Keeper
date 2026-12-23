@@ -48,6 +48,7 @@ class MainActivity : FlutterActivity() {
                     }.start()
                 }
                 "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))
+                "importLabel" -> result.success(getString(R.string.import_into_new_app))
                 "openOldApp" -> result.success(OldAppMigration.openOldApp(this))
                 "requestOldAppSystemRemoval" -> result.success(OldAppMigration.requestSystemRemoval(this))
                 "removeOldApp" -> Thread {

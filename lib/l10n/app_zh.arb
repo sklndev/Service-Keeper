@@ -282,5 +282,21 @@
   "migrationLeftOut": "{count} 个无障碍或通知监控项未包含在内，因为相应权限目前在 Android 中已关闭。您可以在应用中重新添加。",
   "migrationImportedAt": "导入时间：{when}。如果您之后在旧版应用中做过更改，请先重新迁移。",
   "migrationAgain": "重新迁移数据",
-  "migrationBringSteps": "1. 点击下方按钮打开旧版应用\n2. 点击 ⋮ 菜单，然后选择“Backup”（备份）\n3. 在分享菜单中选择“导入新版服务守护”。如果没有看到，请滑动列表或点击“更多”\n\n之后会自动返回此处确认导入。"
+  "migrationBringSteps": "1. 点击下方按钮打开旧版应用\n2. 点击 ⋮ 菜单，然后选择“Backup”（备份）\n3. 在分享菜单中选择“{label}”。如果没有看到，请滑动列表或点击“更多”\n\n之后会自动返回此处确认导入。",
+  "welcomeTagline": "让重要的应用持续运行，并始终拥有所需的权限。",
+  "welcomeRunningTitle": "保持应用运行",
+  "welcomeRunningBody": "检测到受监控的应用或服务停止时，自动重新启动。",
+  "welcomeAccessibilityTitle": "保护无障碍权限",
+  "welcomeAccessibilityBody": "无障碍权限被关闭时，自动重新启用。",
+  "welcomeNotificationTitle": "保护通知使用权",
+  "welcomeNotificationBody": "通知使用权被撤销时，自动恢复。",
+  "welcomeFreeTitle": "免费",
+  "welcomeFreeBody": "永久免费",
+  "welcomeSourceTitle": "开源",
+  "welcomeSourceBody": "查看代码",
+  "welcomeTrackingTitle": "无跟踪",
+  "welcomeTrackingBody": "无数据分析",
+  "welcomeDeviceTitle": "仅限本机",
+  "welcomeDeviceBody": "数据保留在您的设备上",
+  "welcomeStart": "开始使用"
 }

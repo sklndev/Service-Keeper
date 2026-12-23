@@ -749,5 +749,22 @@
   "migrationAgain": "Bring data over again",
   "@migrationLeftOut": {"placeholders": {"count": {"type": "int"}}},
   "@migrationImportedAt": {"placeholders": {"when": {"type": "String"}}},
-  "migrationBringSteps": "1. Tap the button below to open the old app\n2. Tap the ⋮ menu, then Backup\n3. In the share menu, choose \"Import into new Service Keeper\". If you do not see it, swipe through the list or tap More\n\nYou come back here automatically to confirm the import."
+  "migrationBringSteps": "1. Tap the button below to open the old app\n2. Tap the ⋮ menu, then Backup\n3. In the share menu, choose \"{label}\". If you do not see it, swipe through the list or tap More\n\nYou come back here automatically to confirm the import.",
+  "welcomeTagline": "Keep your important apps running, with the permissions they need, all the time.",
+  "welcomeRunningTitle": "Keep apps running",
+  "welcomeRunningBody": "Detects when a monitored app or service is stopped and automatically restarts it.",
+  "welcomeAccessibilityTitle": "Protect accessibility access",
+  "welcomeAccessibilityBody": "Re-enables accessibility permissions if they are disabled.",
+  "welcomeNotificationTitle": "Protect notification access",
+  "welcomeNotificationBody": "Restores notification permissions if they are revoked.",
+  "welcomeFreeTitle": "Free",
+  "welcomeFreeBody": "Always free",
+  "welcomeSourceTitle": "Open source",
+  "welcomeSourceBody": "View the code",
+  "welcomeTrackingTitle": "No tracking",
+  "welcomeTrackingBody": "No analytics",
+  "welcomeDeviceTitle": "On-device only",
+  "welcomeDeviceBody": "Your data stays on your device",
+  "welcomeStart": "Get started",
+  "@migrationBringSteps": {"placeholders": {"label": {"type": "String"}}}
 }

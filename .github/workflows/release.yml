@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.1.0 builds a signed APK and prepares a draft release.
+# Pushing a tag such as v1.1.0 builds signed APKs and prepares a draft release.
 on:
   push:
     tags: ['v*']
@@ -51,23 +51,29 @@ jobs:
         test -n "$RELEASE_KEYSTORE_BASE64" || { echo "RELEASE_KEYSTORE_BASE64 secret is missing"; exit 1; }
         printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
-    # One universal APK only. Per-ABI builds get different version codes, so switching
-    # between the two kinds would fail as a downgrade.
-    - name: Build signed APK
+    - name: Build signed APKs
       env:
         RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
         RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-      run: flutter build apk --release
-
-    - name: Verify signature
       run: |
-        apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
-        "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -q "$SIGNING_CERT_SHA256" || { echo "Not signed with the permanent key"; exit 1; }
+        flutter build apk --release --split-per-abi
+        flutter build apk --release
+
+    - name: Verify signatures and version codes
+      run: |
+        tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+        code=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+        apks=(build/app/outputs/flutter-apk/app*-release.apk)
+        test "${#apks[@]}" -eq 4 || { echo "Expected 4 APKs, found ${#apks[@]}"; exit 1; }
+        for apk in "${apks[@]}"; do
+          "$tools/apksigner" verify --print-certs "$apk" | grep -q "$SIGNING_CERT_SHA256" || { echo "$apk is not signed with the permanent key"; exit 1; }
+          "$tools/aapt" dump badging "$apk" | grep -q "versionCode='$code'" || { echo "$apk does not have version code $code"; exit 1; }
+        done
 
     - name: Create draft release
       env:
         GH_TOKEN: ${{ github.token }}
-      run: gh release create "$GITHUB_REF_NAME" build/app/outputs/flutter-apk/app-release.apk --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+      run: gh release create "$GITHUB_REF_NAME" build/app/outputs/flutter-apk/app*-release.apk --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
 
     - name: Remove signing key
       if: always()
