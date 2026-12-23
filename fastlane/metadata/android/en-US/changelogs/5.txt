@@ -1,0 +1,8 @@
+This version replaces the old app. Install it, open it, and it guides you through moving your monitors and settings.
+
+- More reliable restarts after Android stops a service
+- Welcome screen and Simplified Chinese
+- Smaller downloads per device
+- More useful issue reports
+
+See CHANGELOG.md for full details.
