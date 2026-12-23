@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../models/monitored_service.dart';
 
 class ServiceDetailScreen extends StatefulWidget {
@@ -20,15 +21,15 @@ class ServiceDetailScreen extends StatefulWidget {
 class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
   int? _customIntervalMinutes;
 
-  static const _presets = [
-    (label: '5 minutes', minutes: 5),
-    (label: '10 minutes', minutes: 10),
-    (label: '15 minutes', minutes: 15),
-    (label: '30 minutes', minutes: 30),
-    (label: '1 hour', minutes: 60),
-    (label: '2 hours', minutes: 120),
-    (label: '4 hours', minutes: 240),
-  ];
+  List<({String label, int minutes})> get _presets => [
+        (label: context.l10n.duration5Minutes, minutes: 5),
+        (label: context.l10n.duration10Minutes, minutes: 10),
+        (label: context.l10n.duration15Minutes, minutes: 15),
+        (label: context.l10n.duration30Minutes, minutes: 30),
+        (label: context.l10n.duration1Hour, minutes: 60),
+        (label: context.l10n.duration2Hours, minutes: 120),
+        (label: context.l10n.duration4Hours, minutes: 240),
+      ];
 
   @override
   void initState() {
@@ -66,11 +67,11 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
       onWillPop: _handleBackNavigation,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Configure Service'),
+          title: Text(context.l10n.configureService),
           actions: [
             TextButton(
               onPressed: _save,
-              child: const Text('Done'),
+              child: Text(context.l10n.done),
             ),
           ],
         ),
@@ -90,7 +91,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Changes are saved automatically when you go back. Tap Done to close now.',
+                      context.l10n.autoSaveInfo,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
@@ -105,24 +106,25 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Service Info',
+                    Text(context.l10n.serviceInfo,
                         style: theme.textTheme.titleSmall
                             ?.copyWith(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
-                    _infoRow('Label', widget.service.displayLabel),
-                    _infoRow('Package', widget.service.packageName),
-                    _infoRow('Service class', widget.service.serviceClass),
+                    _infoRow(context.l10n.label, widget.service.displayLabel),
+                    _infoRow(context.l10n.package, widget.service.packageName),
+                    _infoRow(
+                        context.l10n.serviceClass, widget.service.serviceClass),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 24),
-            Text('Check interval',
+            Text(context.l10n.checkInterval,
                 style: theme.textTheme.titleSmall
                     ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text(
-              'How often the app verifies the service is running and restarts it if needed.',
+              context.l10n.checkIntervalInfo,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -142,7 +144,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Interval checking is disabled globally. Enable it in Settings to use scheduled checks.',
+                        context.l10n.intervalCheckingDisabledInfo,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant),
                       ),
@@ -152,12 +154,12 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
               ),
             // Global value option
             RadioListTile<int>(
-              title:
-                  Text('Default value (${widget.globalIntervalMinutes} min)'),
+              title: Text(context.l10n.defaultIntervalValue(
+                  (widget.globalIntervalMinutes).toString())),
               subtitle: Text(
                   widget.globalIntervalEnabled
-                      ? 'Use the value set in Settings'
-                      : 'Disabled globally',
+                      ? context.l10n.useDefaultInterval
+                      : context.l10n.disabledGlobally,
                   style: theme.textTheme.bodySmall
                       ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               value: 0,
@@ -170,7 +172,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                   title: Text(p.label),
                   subtitle: p.minutes < 15
                       ? Text(
-                          'Uses alarm-based scheduling (more aggressive)',
+                          context.l10n.aggressiveScheduling,
                           style: theme.textTheme.bodySmall,
                         )
                       : null,
@@ -195,8 +197,7 @@ class _ServiceDetailScreenState extends State<ServiceDetailScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Intervals under 15 minutes use self-scheduling one-time workers. '
-                        'Android Doze mode may still delay checks during deep sleep.',
+                        context.l10n.shortIntervalDozeWarning,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onTertiaryContainer),
                       ),

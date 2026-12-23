@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -255,11 +256,11 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Select Service'),
+        title: Text(context.l10n.selectService),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh services',
+            tooltip: context.l10n.refreshServices,
             onPressed: _loading ? null : _load,
           ),
         ],
@@ -270,7 +271,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Search app, package or service...',
+                hintText: context.l10n.searchAppPackageOrService,
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 isDense: true,
@@ -294,9 +295,10 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                     const Icon(Icons.error_outline,
                         size: 48, color: Colors.red),
                     const SizedBox(height: 12),
-                    Text(_error!),
+                    Text(context.l10n.loadingServicesFailed(_error!)),
                     const SizedBox(height: 12),
-                    FilledButton(onPressed: _load, child: const Text('Retry')),
+                    FilledButton(
+                        onPressed: _load, child: Text(context.l10n.retry)),
                   ]),
                 )
               : Column(
@@ -307,7 +309,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                           horizontal: 12, vertical: 8),
                       child: Row(children: [
                         FilterChip(
-                          label: const Text('Running only'),
+                          label: Text(context.l10n.runningOnly),
                           selected: _filterRunning,
                           showCheckmark: false,
                           avatar: Icon(
@@ -324,7 +326,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                         ),
                         const SizedBox(width: 8),
                         FilterChip(
-                          label: const Text('App Services only'),
+                          label: Text(context.l10n.appServicesOnly),
                           selected: _filterAppOwned,
                           showCheckmark: false,
                           avatar: Icon(
@@ -352,7 +354,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'App Service = app\'s own code. Pick the service related to location, tracking, or sync.',
+                            context.l10n.appServiceInfo,
                             style: TextStyle(
                                 fontSize: 11, color: cs.onPrimaryContainer),
                           ),
@@ -364,15 +366,16 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                               _unmonitoredSections.isEmpty)
                           ? Center(
                               child: Text(_allServices.isEmpty
-                                  ? 'No services detected.'
-                                  : 'No matching services.'))
+                                  ? context.l10n.noServicesDetected
+                                  : context.l10n.noMatchingServices))
                           : ListView(
                               children: [
                                 if (_monitoredSections.isNotEmpty)
                                   ExpansionTile(
                                     initiallyExpanded: false,
                                     title: Text(
-                                      'Monitored ($monCount)',
+                                      context.l10n
+                                          .monitored((monCount).toString()),
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 14),
@@ -387,7 +390,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                                   ExpansionTile(
                                     initiallyExpanded: true,
                                     title: Text(
-                                      'Available',
+                                      context.l10n.available,
                                       style: const TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 14),
@@ -423,8 +426,8 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                   const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
         ),
         if (!section.isMonitoredGroup && section.runningCount > 0)
-          _badge('${section.runningCount} running', Colors.green.shade100,
-              Colors.green.shade800),
+          _badge(context.l10n.runningCount((section.runningCount).toString()),
+              Colors.green.shade100, Colors.green.shade800),
         if (!section.isMonitoredGroup)
           Padding(
             padding: const EdgeInsets.only(left: 2),
@@ -446,7 +449,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
                     const Icon(Icons.playlist_add, size: 18),
                     const SizedBox(width: 8),
                     Text(
-                      'Monitor ${section.runningCount} running service${section.runningCount == 1 ? '' : 's'}',
+                      context.l10n.monitorRunningService(section.runningCount),
                     ),
                   ],
                 ),
@@ -463,13 +466,17 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
     final monitored = _isMonitored(s);
     final badges = <Widget>[
       if (s.isRunning)
-        _badge('Running', Colors.green.shade100, Colors.green.shade800),
+        _badge(
+            context.l10n.running, Colors.green.shade100, Colors.green.shade800),
       if (s.isAppOwned)
-        _badge('App Service', cs.primaryContainer, cs.onPrimaryContainer),
+        _badge(context.l10n.appService, cs.primaryContainer,
+            cs.onPrimaryContainer),
       if (s.isJobService)
-        _badge('On-demand', Colors.amber.shade100, Colors.amber.shade900),
+        _badge(context.l10n.onDemand, Colors.amber.shade100,
+            Colors.amber.shade900),
       if (!s.isExported)
-        _badge('Not Exported', Colors.orange.shade100, Colors.orange.shade900),
+        _badge(context.l10n.notExported, Colors.orange.shade100,
+            Colors.orange.shade900),
     ];
     return ListTile(
       dense: true,

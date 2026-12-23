@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'main_shell.dart';
@@ -228,7 +229,7 @@ class _SplashScreenState extends State<SplashScreen>
                           child: Opacity(
                             opacity: _titleFade.value,
                             child: Text(
-                              'Service Keeper',
+                              context.l10n.appName,
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 26,
@@ -249,7 +250,7 @@ class _SplashScreenState extends State<SplashScreen>
                       builder: (_, child) =>
                           Opacity(opacity: _taglineFade.value, child: child),
                       child: Text(
-                        'Keep your services alive',
+                        context.l10n.keepYourServicesAlive,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.68),
                           fontSize: 14,

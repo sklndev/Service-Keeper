@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/l10n.dart';
 import '../app_settings_notifier.dart';
 import '../services/storage_service.dart';
 
@@ -19,23 +20,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _relaunchIdleMode = 'inactivity';
   int _relaunchInactivitySeconds = 60;
 
-  static const _intervalPresets = [
-    (label: '5 minutes', minutes: 5),
-    (label: '10 minutes', minutes: 10),
-    (label: '15 minutes', minutes: 15),
-    (label: '30 minutes', minutes: 30),
-    (label: '1 hour', minutes: 60),
-    (label: '2 hours', minutes: 120),
-    (label: '4 hours', minutes: 240),
-  ];
+  List<({String label, int minutes})> get _intervalPresets => [
+        (label: context.l10n.duration5Minutes, minutes: 5),
+        (label: context.l10n.duration10Minutes, minutes: 10),
+        (label: context.l10n.duration15Minutes, minutes: 15),
+        (label: context.l10n.duration30Minutes, minutes: 30),
+        (label: context.l10n.duration1Hour, minutes: 60),
+        (label: context.l10n.duration2Hours, minutes: 120),
+        (label: context.l10n.duration4Hours, minutes: 240),
+      ];
 
-  static const _inactivitySecondsPresets = [
-    (label: '15 seconds', seconds: 15),
-    (label: '30 seconds', seconds: 30),
-    (label: '1 minute', seconds: 60),
-    (label: '2 minutes', seconds: 120),
-    (label: '5 minutes', seconds: 300),
-  ];
+  List<({String label, int seconds})> get _inactivitySecondsPresets => [
+        (label: context.l10n.duration15Seconds, seconds: 15),
+        (label: context.l10n.duration30Seconds, seconds: 30),
+        (label: context.l10n.duration1Minute, seconds: 60),
+        (label: context.l10n.duration2Minutes, seconds: 120),
+        (label: context.l10n.duration5Minutes, seconds: 300),
+      ];
 
   @override
   void initState() {
@@ -58,6 +59,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  String _languageLabel(AppLanguage language) => switch (language) {
+        AppLanguage.system => context.l10n.followSystem,
+        AppLanguage.english => 'English',
+        AppLanguage.simplifiedChinese => '简体中文',
+      };
+
+  Future<void> _chooseLanguage() async {
+    final selected = await showDialog<AppLanguage>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(context.l10n.language),
+        children: [
+          for (final language in AppLanguage.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, language),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_languageLabel(language))),
+                  if (language == appLanguageNotifier.value)
+                    const Icon(Icons.check),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (selected == null || !mounted) return;
+    bool saved;
+    try {
+      saved = await saveAppLanguage(selected);
+    } catch (_) {
+      saved = false;
+    }
+    if (!saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.languageSaveFailed)),
+      );
+    }
+  }
+
   Future<void> _setAppColors(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('use_app_colors', value);
@@ -75,18 +117,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset banners?'),
-        content: const Text(
-          'All dismissed tips and info banners will be shown again throughout the app, '
-          'as if it was just installed.',
+        title: Text(context.l10n.resetBanners),
+        content: Text(
+          context.l10n.resetBannersConfirmation,
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Reset')),
+              child: Text(context.l10n.reset)),
         ],
       ),
     );
@@ -126,14 +167,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(context.l10n.settings)),
       body: ListView(
         children: [
-          _sectionHeader(context, 'Appearance'),
+          _sectionHeader(context, context.l10n.appearance),
+          ValueListenableBuilder<AppLanguage>(
+            valueListenable: appLanguageNotifier,
+            builder: (context, language, _) => ListTile(
+              title: Text(context.l10n.language),
+              subtitle: Text(_languageLabel(language)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _chooseLanguage,
+            ),
+          ),
           SwitchListTile(
-            title: const Text('Colorful app cards'),
-            subtitle: const Text(
-              'Tints each app card and its toggle switch with colors extracted from the app\'s icon.',
+            title: Text(context.l10n.colorfulAppCards),
+            subtitle: Text(
+              context.l10n.colorfulCardsInfo,
             ),
             value: _useAppColors,
             onChanged: _setAppColors,
@@ -154,7 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           //   },
           // ),
           const Divider(height: 1),
-          _sectionHeader(context, 'Interval checking'),
+          _sectionHeader(context, context.l10n.intervalChecking),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Container(
@@ -174,12 +224,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Service Keeper watches Android\'s activity log in real time. '
-                      'The moment a monitored service stops — crash, force-stop, or system kill — '
-                      'it restarts straight away without needing a scheduled check.\n\n'
-                      'Interval checking is a safety net that periodically re-checks all services '
-                      'to catch anything the live watcher may have missed '
-                      '(e.g. if Shizuku was briefly offline). It\'s optional.',
+                      context.l10n.intervalCheckingInfo,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
@@ -189,11 +234,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           SwitchListTile(
-            title: const Text('Enable interval checking'),
+            title: Text(context.l10n.enableIntervalChecking),
             subtitle: Text(
               _globalIntervalEnabled
-                  ? 'Services are checked on their configured schedule.'
-                  : 'Automatic scheduled checks are off. Services are only restarted when Service Keeper observes a change via logcat.',
+                  ? context.l10n.scheduledChecksEnabledInfo
+                  : context.l10n.scheduledChecksDisabledInfo,
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -217,7 +262,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Intervals under 15 minutes use self-scheduling workers and drain battery faster.',
+                          context.l10n.shortIntervalBatteryWarning,
                           style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onErrorContainer),
                         ),
@@ -227,11 +272,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             const Divider(height: 1),
-            _sectionHeader(context, 'Default check interval'),
+            _sectionHeader(context, context.l10n.defaultCheckInterval),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
-                'Applied to new services. Services with a custom interval are not affected.',
+                context.l10n.defaultIntervalInfo,
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -240,7 +285,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: Text(p.label),
                   subtitle: p.minutes < 15
                       ? Text(
-                          'Alarm-based scheduling — more aggressive, higher battery use',
+                          context.l10n.aggressiveSchedulingBatteryWarning,
                           style: theme.textTheme.bodySmall,
                         )
                       : null,
@@ -265,8 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Intervals under 15 minutes use self-scheduling one-time workers. '
-                          'Android Doze mode may still delay checks during deep sleep.',
+                          context.l10n.shortIntervalDozeWarning,
                           style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onTertiaryContainer),
                         ),
@@ -291,7 +335,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Default interval setting is disabled while interval checking is off.',
+                        context.l10n.defaultIntervalDisabledInfo,
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant),
                       ),
@@ -301,7 +345,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           const Divider(height: 1),
-          _sectionHeader(context, 'App relaunch'),
+          _sectionHeader(context, context.l10n.appRelaunch),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: Container(
@@ -321,9 +365,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'When a service can only be recovered by fully relaunching '
-                      'its app, Service Keeper briefly switches to it and back. '
-                      'Choose when that\'s allowed to happen.',
+                      context.l10n.appRelaunchInfo,
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
@@ -333,25 +375,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           RadioListTile<String>(
-            title: const Text('Always'),
-            subtitle: const Text(
-                'Relaunch immediately, even while you\'re using the phone.'),
+            title: Text(context.l10n.always),
+            subtitle: Text(context.l10n.relaunchAlwaysInfo),
             value: 'always',
             groupValue: _relaunchIdleMode,
             onChanged: (v) => _setRelaunchIdleMode(v!),
           ),
           RadioListTile<String>(
-            title: const Text('No app open'),
-            subtitle: const Text(
-                'Only when the home screen is showing, no app in front.'),
+            title: Text(context.l10n.noAppOpen),
+            subtitle: Text(context.l10n.relaunchHomeInfo),
             value: 'no_foreground_app',
             groupValue: _relaunchIdleMode,
             onChanged: (v) => _setRelaunchIdleMode(v!),
           ),
           RadioListTile<String>(
-            title: const Text('No activity for a while'),
-            subtitle:
-                const Text('Only after you\'ve stopped tapping or scrolling.'),
+            title: Text(context.l10n.noActivityForAWhile),
+            subtitle: Text(context.l10n.relaunchIdleInfo),
             value: 'inactivity',
             groupValue: _relaunchIdleMode,
             onChanged: (v) => _setRelaunchIdleMode(v!),
@@ -372,21 +411,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           RadioListTile<String>(
-            title: const Text('When locked'),
-            subtitle: const Text('Only right after you unlock the phone.'),
+            title: Text(context.l10n.whenLocked),
+            subtitle: Text(context.l10n.relaunchLockedInfo),
             value: 'locked',
             groupValue: _relaunchIdleMode,
             onChanged: (v) => _setRelaunchIdleMode(v!),
           ),
           const Divider(height: 1),
-          _sectionHeader(context, 'Banners'),
+          _sectionHeader(context, context.l10n.banners),
           ListTile(
             leading: Icon(Icons.info_outline,
                 color: theme.colorScheme.onSurfaceVariant),
-            title: const Text('Reset dismissed banners'),
-            subtitle: const Text(
-              'Shows all tips and info banners again throughout the app, '
-              'as if it was just installed.',
+            title: Text(context.l10n.resetDismissedBanners),
+            subtitle: Text(
+              context.l10n.resetDismissedBannersInfo,
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: _resetBanners,

@@ -32,3 +32,6 @@ android/app/release/
 CLAUDE.md
 .claude/
 
+
+# Generated localization classes
+lib/l10n/generated/

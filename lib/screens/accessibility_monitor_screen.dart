@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -253,8 +254,8 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
       final label = serviceClass.split('.').last;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(nowMonitored
-            ? 'Now monitoring $label'
-            : 'Stopped monitoring $label'),
+            ? context.l10n.nowMonitoring((label).toString())
+            : context.l10n.stoppedMonitoring((label).toString())),
         duration: const Duration(seconds: 2),
       ));
     }
@@ -318,10 +319,10 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     if (!mounted) return;
     final appName = services.first.appName;
     final label = state == 0
-        ? 'Disabled'
+        ? context.l10n.disabled
         : state == 1
-            ? 'Monitor'
-            : 'Notify';
+            ? context.l10n.monitor
+            : context.l10n.notify;
     final message = '$appName: $label';
 
     Future<void> undoFn() async {
@@ -348,7 +349,8 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     widget.onUndoChange?.call(message, undoFn);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(buildUndoSnackBar(message: message, onUndo: undoFn));
+      ..showSnackBar(buildUndoSnackBar(
+          context: context, message: message, onUndo: undoFn));
   }
 
   Future<void> _showPermissionRequiredDialog(
@@ -357,18 +359,17 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Permission Required'),
+        title: Text(context.l10n.permissionRequired),
         content: Text(
-          '$appName needs its Accessibility Service permission granted in Android Settings '
-          'before Service Keeper can monitor it.\n\nOpen Android Settings now?',
+          context.l10n.accessibilityPermissionRequired((appName).toString()),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
+              child: Text(context.l10n.cancel)),
           FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Open Settings')),
+              child: Text(context.l10n.openSettings)),
         ],
       ),
     );
@@ -389,11 +390,11 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics...'),
+          Text(context.l10n.gatheringDiagnostics),
         ]),
       ),
     );
@@ -421,7 +422,9 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -442,11 +445,11 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
+      builder: (_) => AlertDialog(
         content: Row(children: [
           CircularProgressIndicator(),
           SizedBox(width: 16),
-          Text('Gathering diagnostics...'),
+          Text(context.l10n.gatheringDiagnostics),
         ]),
       ),
     );
@@ -481,7 +484,9 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to generate diagnostics: $e')),
+          SnackBar(
+              content: Text(
+                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
         );
       }
     } finally {
@@ -520,8 +525,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
         PageBanner(
           pref: 'a11y_perm_info_dismissed',
           dismissed: _permInfoDismissed,
-          text: 'The apps listed here support Accessibility Services. '
-              'Before Service Keeper can monitor one, its permission must be granted in Android Settings.',
+          text: context.l10n.accessibilityPermissionInfo,
           onDismiss: () async {
             if (mounted) setState(() => _permInfoDismissed = true);
           },
@@ -537,9 +541,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
         PageBanner(
           pref: 'a11y_revoke_banner_dismissed',
           dismissed: _revokeBannerDismissed,
-          text:
-              'Disabling monitoring here does not revoke the app\'s Android accessibility permission. '
-              'To revoke, go to Android Settings.',
+          text: context.l10n.accessibilityPermissionRevocationInfo,
           onDismiss: () async {
             if (mounted) setState(() => _revokeBannerDismissed = true);
           },
@@ -559,9 +561,10 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
       slivers: [
         SliverToBoxAdapter(child: bannersContent),
         if (pkgs.isEmpty)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             child: Center(
-                child: Text('No third-party accessibility services found.')),
+                child:
+                    Text(context.l10n.noThirdPartyAccessibilityServicesFound)),
           )
         else
           ...pkgs.map((pkg) {
@@ -590,8 +593,9 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                     : 2;
 
             final subtitle = monitoredCount == 0
-                ? '${services.length} service${services.length == 1 ? '' : 's'}'
-                : '$monitoredCount monitored · $activeMonitored active';
+                ? context.l10n.serviceCount(services.length)
+                : context.l10n.monitoredActive(
+                    (monitoredCount).toString(), (activeMonitored).toString());
 
             return AppGroupCard(
               key: ValueKey(pkg),
@@ -607,13 +611,13 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
               hasIssue: hasIssue,
               onGroupStateChanged: (state) =>
                   _setGroupState(pkg, services, state),
-              menuItems: const [
+              menuItems: [
                 PopupMenuItem(
                   value: 'history',
                   child: Row(children: [
                     Icon(Icons.history, size: 18),
                     SizedBox(width: 8),
-                    Text('History'),
+                    Text(context.l10n.history),
                   ]),
                 ),
                 PopupMenuItem(
@@ -621,7 +625,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                   child: Row(children: [
                     Icon(Icons.security_outlined, size: 18),
                     SizedBox(width: 8),
-                    Text('Manage permission'),
+                    Text(context.l10n.managePermission),
                   ]),
                 ),
                 PopupMenuDivider(),
@@ -630,7 +634,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                   child: Row(children: [
                     Icon(Icons.bug_report_outlined, size: 18),
                     SizedBox(width: 8),
-                    Text('Report Issue'),
+                    Text(context.l10n.reportIssue),
                   ]),
                 ),
               ],
@@ -750,13 +754,13 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                 _reportServiceIssue(pkg, svc.appName, svc.serviceClass);
               }
             },
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: 'history',
                 child: Row(children: [
                   Icon(Icons.history, size: 18),
                   SizedBox(width: 8),
-                  Text('History'),
+                  Text(context.l10n.history),
                 ]),
               ),
               PopupMenuItem(
@@ -764,7 +768,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                 child: Row(children: [
                   Icon(Icons.security_outlined, size: 18),
                   SizedBox(width: 8),
-                  Text('Manage permission'),
+                  Text(context.l10n.managePermission),
                 ]),
               ),
               PopupMenuDivider(),
@@ -773,7 +777,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
                 child: Row(children: [
                   Icon(Icons.bug_report_outlined, size: 18),
                   SizedBox(width: 8),
-                  Text('Report Issue'),
+                  Text(context.l10n.reportIssue),
                 ]),
               ),
             ],
@@ -805,7 +809,7 @@ class _StatusChip extends StatelessWidget {
             size: 11, color: enabled ? activeColor : cs.onSurfaceVariant),
         const SizedBox(width: 3),
         Text(
-          enabled ? 'Active' : 'Inactive',
+          enabled ? context.l10n.active : context.l10n.inactive,
           style: TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w600,

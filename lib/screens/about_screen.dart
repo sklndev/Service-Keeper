@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../l10n/l10n.dart';
 
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
@@ -25,7 +26,7 @@ class _AboutScreenState extends State<AboutScreen> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('About')),
+      appBar: AppBar(title: Text(context.l10n.about)),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         children: [
@@ -48,7 +49,7 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 16),
           Center(
             child: Text(
-              'Service Keeper',
+              context.l10n.appName,
               style: theme.textTheme.headlineSmall
                   ?.copyWith(fontWeight: FontWeight.w700),
             ),
@@ -57,7 +58,8 @@ class _AboutScreenState extends State<AboutScreen> {
           Center(
             child: Text(
               _info != null
-                  ? 'Version ${_info!.version} (build ${_info!.buildNumber})'
+                  ? context.l10n.versionBuild((_info!.version).toString(),
+                      (_info!.buildNumber).toString())
                   : '…',
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: cs.onSurfaceVariant),
@@ -66,8 +68,7 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 20),
           Center(
             child: Text(
-              'Keeps Android background services alive using Shizuku. '
-              'Monitor, restart, and get notified when services stop unexpectedly.',
+              context.l10n.aboutDescription,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: cs.onSurfaceVariant),
@@ -77,7 +78,7 @@ class _AboutScreenState extends State<AboutScreen> {
           const Divider(),
           ListTile(
             leading: const Icon(Icons.code),
-            title: const Text('Source code'),
+            title: Text(context.l10n.sourceCode),
             subtitle: const Text('github.com/shaunkleyn/Service-Keeper'),
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
@@ -87,8 +88,8 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
           ListTile(
             leading: const Icon(Icons.bug_report_outlined),
-            title: const Text('Report a bug'),
-            subtitle: const Text('Open an issue on GitHub'),
+            title: Text(context.l10n.reportABug),
+            subtitle: Text(context.l10n.openAnIssueOnGitHub),
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
               Uri.parse(
@@ -99,11 +100,11 @@ class _AboutScreenState extends State<AboutScreen> {
           const Divider(),
           ListTile(
             leading: const Icon(Icons.article_outlined),
-            title: const Text('Open source licences'),
+            title: Text(context.l10n.openSourceLicences),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showLicensePage(
               context: context,
-              applicationName: 'Service Keeper',
+              applicationName: context.l10n.appName,
               applicationVersion: _info?.version,
             ),
           ),
