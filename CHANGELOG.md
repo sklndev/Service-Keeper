@@ -7,10 +7,10 @@
 - **Permanent signing key**: from this version on, updates install over each other without uninstalling first.
 
 ### Added
-- **Guided move from the old app**: if the old app is installed, Service Keeper explains the Shizuku permission it needs, has the old app hand over its backup, imports your monitors, settings and history, and removes the old app. Manual steps are shown for phones where that does not work.
+- **Guided move from the old app**: if the old app is installed, Service Keeper explains the Shizuku permission it needs, opens the old app and starts its backup, lets you choose the new app in the share menu, imports your monitors, settings and history, and removes the old app.
 
 ### Fixed
-- **Restoring a backup**: monitoring starts right away, replaced monitors stop, unusable files are refused before anything is replaced, and monitors of apps that are not installed yet are kept.
+- **Restoring a backup**: monitoring starts right away, replaced monitors stop, unusable files are refused before anything is replaced, and monitors of apps that are disabled or not installed yet are kept.
 - **Dead services shown as running** (#12): a service record without a live process no longer counts as running.
 - **Missed service kills** (#12): the real-time watcher now also reacts when Android kills an app's process or stops a service because its app is idle.
 - **App launched when a broadcast would do** (#12): the likeliest start broadcasts are tried before launching the app.

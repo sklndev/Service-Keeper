@@ -54,8 +54,15 @@ class RestoreService {
   static final _component = RegExp(r'^\w+(\.\w+)+/[\w.$]+$');
 
   static Future<PreparedRestore> prepare(String content) async {
-    final installed = await AppInfoService().getInstalledServices();
-    return reconcile(content, installed.map((s) => s.packageName).toSet());
+    // Asked per app, because a list of services leaves out apps that are disabled.
+    final appInfo = AppInfoService();
+    final packages =
+        BackupService.decode(content).services.map((s) => s.packageName);
+    final installed = <String>{
+      for (final package in packages.toSet())
+        if (await appInfo.getAppName(package) != null) package,
+    };
+    return reconcile(content, installed);
   }
 
   /// Everything that can fail on a bad file fails here, before any data is replaced.

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_keeper/services/old_app_migration_service.dart';
 import 'package:service_keeper/services/restore_service.dart';
@@ -37,6 +38,26 @@ void main() {
     expect(step(false, true, false), MigrationStep.done);
     // A backup is still offered if the old app was removed by hand first.
     expect(step(false, false, true), MigrationStep.confirmImport);
+  });
+
+  test('an installed app without listed services, as when disabled, is kept',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('me.skln.servicekeeper/shizuku');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? name = 'Example';
+    messenger.setMockMethodCallHandler(channel,
+        (call) async => call.method == 'getAppName' ? name : const <Object>[]);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    var restore = await RestoreService.prepare(_backup());
+    expect(restore.missingPackages, isEmpty);
+    expect(restore.services.single.enabled, isTrue);
+
+    name = null;
+    restore = await RestoreService.prepare(_backup());
+    expect(restore.missingPackages, {'com.example.app'});
   });
 
   group('reconcile', () {

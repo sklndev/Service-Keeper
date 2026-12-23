@@ -20,4 +20,5 @@
         <item quantity="other">正在监控 %d 个服务</item>
     </plurals>
     <string name="import_into_new_app">导入新版服务守护</string>
+    <string name="choose_import_hint">请选择“导入新版服务守护”。如未看到，请滑动或点击“更多”。</string>
 </resources>

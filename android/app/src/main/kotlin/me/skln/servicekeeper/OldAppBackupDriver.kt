@@ -1,8 +1,10 @@
 package me.skln.servicekeeper
 
-import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 
 /** Finds a labelled element in a `uiautomator dump`. No Android dependencies, so it is unit-testable. */
 object UiDump {
@@ -29,18 +31,22 @@ object UiDump {
 }
 
 /**
- * Presses the old app's own Backup button through Shizuku and shares the result with this app.
- * Shizuku cannot read the old app's data, but it can use its screens. Only exact labels are
- * tapped, never fixed positions, so an unexpected screen ends in the manual steps instead.
+ * Opens the old app and presses its Backup button through Shizuku, up to the share menu.
+ * Shizuku cannot read the old app's data, but it can use its screens. Only exact labels inside
+ * the old app are tapped. The share menu differs per phone and a wrong tap there would hand the
+ * backup to another app, so that choice is always left to the user.
+ *
+ * Opening the old app can make it relaunch the apps it monitors, which then cover it at any
+ * moment. So this looks at the screen again before every step and starts over when interrupted.
  */
 class OldAppBackupDriver(private val context: Context, private val oldPackage: String) {
 
-    /** Returns whether a new backup arrived. Blocking, up to about a minute. */
+    /** Returns whether a new backup arrived. Blocking, up to [TIMEOUT_MS]. */
     fun run(): Boolean {
         if (!ShizukuExecutor.isReady()) return false
         val before = OldAppMigration.incomingBackupId(context)
         val received = try {
-            requestBackup() && waitFor(15_000) { OldAppMigration.incomingBackupId(context) != before }
+            requestBackup { OldAppMigration.incomingBackupId(context) != before }
         } catch (_: Exception) { false }
         ShizukuExecutor.exec("rm -f $DUMP_FILE")
         if (!received) {
@@ -49,58 +55,70 @@ class OldAppBackupDriver(private val context: Context, private val oldPackage: S
         return received
     }
 
-    private fun requestBackup(): Boolean {
-        val launcher = context.packageManager.getLaunchIntentForPackage(oldPackage)?.component ?: return false
+    private fun requestBackup(received: () -> Boolean): Boolean {
+        val oldApp = context.packageManager.getLaunchIntentForPackage(oldPackage)?.component ?: return false
         // NEW_TASK and CLEAR_TASK, to start on the main screen whatever was open before.
-        ShizukuExecutor.exec("am start -f 0x10008000 -n ${launcher.flattenToString()}") ?: return false
-        // The old app has no translations, so its labels are always English.
-        val inOldApp = { pkg: String -> pkg == oldPackage }
-        if (!tap("Show menu", 20_000, inOldApp)) return false
-        if (!tap("Backup", 6_000, inOldApp)) return false
+        val open = "am start -f 0x10008000 -n ${oldApp.flattenToString()}"
+        ShizukuExecutor.exec(open) ?: return false
 
-        val importLabel = context.packageManager
-            .getActivityInfo(ComponentName(context, ImportBackupActivity::class.java), 0)
-            .loadLabel(context.packageManager).toString()
-        val inShareMenu = { pkg: String -> pkg != oldPackage && pkg != context.packageName }
-        if (tap(importLabel, 6_000, inShareMenu)) return true
-        // Long share menus list more apps further down.
-        val metrics = context.resources.displayMetrics
-        val x = metrics.widthPixels / 2
-        repeat(4) {
-            ShizukuExecutor.exec(
-                "input swipe $x ${metrics.heightPixels * 3 / 4} $x ${metrics.heightPixels / 3} 300"
-            )
-            if (tap(importLabel, 2_500, inShareMenu)) return true
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS
+        var coveredSince = 0L
+        var shareMenuShown = false
+        var interrupted = false
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (received()) return true
+            val front = ShizukuExecutor.getForegroundApp()
+            val now = SystemClock.elapsedRealtime()
+            if (front?.first == oldPackage) {
+                coveredSince = 0L
+                // The menu was closed without choosing anything.
+                if (shareMenuShown && !interrupted) return false
+                shareMenuShown = false
+                interrupted = false
+                val xml = dumpScreen()
+                // The old app has no translations, so its labels are always English.
+                val target = UiDump.find(xml, "Backup") { it == oldPackage }
+                    ?: UiDump.find(xml, "Show menu") { it == oldPackage }
+                // Something may have covered the screen while it was being read.
+                if (target != null && ShizukuExecutor.getForegroundApp() == front) {
+                    ShizukuExecutor.exec("input tap ${target.x} ${target.y}")
+                }
+            } else if (front != null && shareMenuRe.containsMatchIn(front.second)) {
+                coveredSince = 0L
+                if (!shareMenuShown) showHint()
+                shareMenuShown = true
+            } else {
+                // The old app normally returns by itself after relaunching another app.
+                interrupted = true
+                if (coveredSince == 0L) coveredSince = now
+                if (shareMenuShown && now - coveredSince > CHOSEN_MS) return false
+                if (!shareMenuShown && now - coveredSince > COVERED_MS) {
+                    coveredSince = 0L
+                    ShizukuExecutor.exec(open)
+                }
+            }
+            SystemClock.sleep(400)
         }
-        return false
+        return received()
     }
 
-    private fun tap(label: String, timeoutMs: Long, allowed: (String) -> Boolean): Boolean {
-        var point: UiDump.Point? = null
-        waitFor(timeoutMs) {
-            // Dumping fails while the screen animates. The next attempt usually works.
-            val xml = ShizukuExecutor.exec(
-                "rm -f $DUMP_FILE && uiautomator dump $DUMP_FILE >/dev/null && cat $DUMP_FILE"
-            )
-            point = xml?.let { UiDump.find(it, label, allowed) }
-            point != null
+    private fun showHint() {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, R.string.choose_import_hint, Toast.LENGTH_LONG).show()
         }
-        val target = point ?: return false
-        ShizukuExecutor.exec("input tap ${target.x} ${target.y}")
-        SystemClock.sleep(500)
-        return true
     }
 
-    private fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (true) {
-            if (condition()) return true
-            if (SystemClock.elapsedRealtime() >= deadline) return false
-            SystemClock.sleep(300)
-        }
-    }
+    /** Empty if the screen could not be read, for example while it animates. */
+    private fun dumpScreen(): String = ShizukuExecutor.exec(
+        "rm -f $DUMP_FILE && uiautomator dump $DUMP_FILE >/dev/null && cat $DUMP_FILE"
+    ).orEmpty()
 
     private companion object {
         const val DUMP_FILE = "/data/local/tmp/service_keeper_ui.xml"
+        const val TIMEOUT_MS = 180_000L
+        const val COVERED_MS = 4_000L
+        // Another app this long after the share menu means it was chosen there, so do not interfere.
+        const val CHOSEN_MS = 15_000L
+        val shareMenuRe = Regex("chooser|resolver|share", RegexOption.IGNORE_CASE)
     }
 }
