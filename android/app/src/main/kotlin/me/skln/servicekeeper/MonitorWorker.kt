@@ -14,9 +14,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
     Worker(context, params) {
 
     companion object {
-        private const val PREFS_NAME = "FlutterSharedPreferences"
         private const val SERVICES_KEY = "flutter.monitored_services"
-        private const val AUDIT_KEY = "flutter.pending_audit_events"
         private const val CHANNEL_ID = "service_keeper_restarts"
         private const val GROUP_KEY = "me.skln.servicekeeper.RESTARTS"
         private const val SUMMARY_ID = 999
@@ -180,22 +178,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         pkg: String, cls: String, lbl: String,
         evt: String, trg: String, notes: String?
     ) {
-        try {
-            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val existing = prefs.getString(AUDIT_KEY, "[]")
-            val arr = JSONArray(existing)
-            val obj = JSONObject().apply {
-                put("ts", java.time.Instant.now().toString())
-                put("pkg", pkg)
-                put("cls", cls)
-                put("lbl", lbl)
-                put("evt", evt)
-                put("trg", trg)
-                if (notes != null) put("notes", notes)
-            }
-            arr.put(obj)
-            prefs.edit().putString(AUDIT_KEY, arr.toString()).apply()
-        } catch (_: Exception) {}
+        AuditQueue.append(applicationContext, pkg, cls, lbl, evt, trg, notes)
     }
 
     private fun sendNotification(title: String, text: String) {

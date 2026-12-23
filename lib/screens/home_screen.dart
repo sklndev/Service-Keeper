@@ -1,6 +1,5 @@
 import '../l10n/l10n.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:palette_generator/palette_generator.dart';
@@ -305,33 +304,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _fetchIconsAndNames(List<MonitoredService> services) async {
-    final prefs = await SharedPreferences.getInstance();
     final packages = services.map((s) => s.packageName).toSet();
-
-    final cachedIcons = <String, Uint8List?>{};
-    for (final pkg in packages) {
-      final b64 = prefs.getString('app_icon_v1_$pkg');
-      if (b64 != null) cachedIcons[pkg] = base64Decode(b64);
-    }
-    if (mounted && cachedIcons.isNotEmpty) {
-      setState(() => _iconCache = {..._iconCache, ...cachedIcons});
-    }
-
-    final missingIcons =
-        packages.where((p) => !cachedIcons.containsKey(p)).toSet();
-    if (missingIcons.isNotEmpty) {
-      final fetched = await Future.wait(
-        missingIcons
-            .map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
-      );
-      for (final e in fetched) {
-        if (e.value != null) {
-          await prefs.setString('app_icon_v1_${e.key}', base64Encode(e.value!));
-        }
-      }
-      if (mounted)
-        setState(
-            () => _iconCache = {..._iconCache, ...Map.fromEntries(fetched)});
+    final icons = await Future.wait(
+      packages
+          .map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
+    );
+    if (mounted) {
+      setState(() => _iconCache = {..._iconCache, ...Map.fromEntries(icons)});
     }
 
     final nameMap = <String, String>{};

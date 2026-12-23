@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Crash reports**: after a crash, the next start shows the crash log and can open it as a pre-filled GitHub issue or an email to support. It includes the error, memory use, storage sizes, recent process exits and the app's own log.
+- **Readable crash logs**: release builds keep their class and method names.
+
+### Fixed
+- **Crash on startup when stored data grew too large** (#11): waiting history is limited, app icons moved out of the settings storage, and existing oversized data is cleaned up before the app loads. Settings are kept.
+- **Missing history**: restarts done in the background now appear in the history, which keeps the newest 10,000 events.
+
 ## [1.1.0] - 2026-12-23
 
 ### Changed

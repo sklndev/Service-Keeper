@@ -21,4 +21,12 @@
         <item quantity="other">Monitoring %d services</item>
     </plurals>
     <string name="import_into_new_app">Import into new Service Keeper</string>
+    <string name="crash_title">Service Keeper crashed</string>
+    <string name="crash_message">You can report this on GitHub or by email. GitHub issues are public and need an account. Check the log below for anything private first.</string>
+    <string name="crash_github">Report on GitHub</string>
+    <string name="crash_email">Send by email</string>
+    <string name="crash_no_email">No email app found. The crash log was copied. Send it to support@skln.me.</string>
+    <string name="crash_continue">Open Service Keeper</string>
+    <string name="crash_copied">Full crash log copied. Paste it into the issue if it was shortened.</string>
+    <string name="crash_no_browser">Could not open a browser. The crash log was copied.</string>
 </resources>

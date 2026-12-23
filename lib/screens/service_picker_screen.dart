@@ -1,8 +1,6 @@
 import '../l10n/l10n.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/monitored_service.dart';
 import '../services/service_manager.dart';
 import '../services/app_info_service.dart';
@@ -93,31 +91,13 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
   }
 
   Future<void> _fetchIcons(List<RunningService> services) async {
-    final prefs = await SharedPreferences.getInstance();
     final packages = services.map((s) => s.packageName).toSet();
-
-    final cached = <String, Uint8List?>{};
-    for (final pkg in packages) {
-      final b64 = prefs.getString('app_icon_v1_$pkg');
-      if (b64 != null) cached[pkg] = base64Decode(b64);
-    }
-    if (mounted && cached.isNotEmpty) {
-      setState(() => _iconCache = {..._iconCache, ...cached});
-    }
-
-    final missing = packages.where((p) => !cached.containsKey(p)).toSet();
-    if (missing.isEmpty) return;
-
-    final fetched = await Future.wait(
-      missing.map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
+    final icons = await Future.wait(
+      packages
+          .map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
     );
-    for (final e in fetched) {
-      if (e.value != null) {
-        await prefs.setString('app_icon_v1_${e.key}', base64Encode(e.value!));
-      }
-    }
     if (mounted) {
-      setState(() => _iconCache = {..._iconCache, ...Map.fromEntries(fetched)});
+      setState(() => _iconCache = {..._iconCache, ...Map.fromEntries(icons)});
     }
   }
 

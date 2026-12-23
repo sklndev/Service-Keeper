@@ -28,13 +28,11 @@ class KeeperForegroundService : Service() {
         private const val RESTART_CHANNEL_ID = "service_keeper_restarts"
         private const val NOTIF_ID = 1
         private const val EXTRA_COUNT = "serviceCount"
-        private const val PREFS_NAME = "FlutterSharedPreferences"
         private const val SERVICES_KEY = "flutter.monitored_services"
         private const val A11Y_KEY = "flutter.a11y_monitored"
         private const val NOTIF_LISTENER_KEY = "flutter.notif_monitored"
         private const val A11Y_NOTIF_OFF_KEY = "flutter.a11y_notif_off"
         private const val NOTIF_LISTENER_NOTIF_OFF_KEY = "flutter.notif_listener_notif_off"
-        private const val AUDIT_KEY = "flutter.pending_audit_events"
         private const val RELAUNCH_POLL_INTERVAL_MS = 10_000L
         private const val KILL_CHECK_SPACING_MS = 60_000L
         // The kill is logged before the process is gone; checking too early still sees it running.
@@ -617,21 +615,7 @@ class KeeperForegroundService : Service() {
     }
 
     private fun appendAuditEvent(pkg: String, cls: String, lbl: String, evt: String, trg: String, notes: String?) {
-        try {
-            val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val arr = JSONArray(prefs.getString(AUDIT_KEY, "[]"))
-            val obj = JSONObject().apply {
-                put("ts", java.time.Instant.now().toString())
-                put("pkg", pkg)
-                put("cls", cls)
-                put("lbl", lbl)
-                put("evt", evt)
-                put("trg", trg)
-                if (notes != null) put("notes", notes)
-            }
-            arr.put(obj)
-            prefs.edit().putString(AUDIT_KEY, arr.toString()).apply()
-        } catch (_: Exception) {}
+        AuditQueue.append(this, pkg, cls, lbl, evt, trg, notes)
     }
 
     private fun sendNotification(title: String, text: String) {

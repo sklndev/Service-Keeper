@@ -20,4 +20,12 @@
         <item quantity="other">正在监控 %d 个服务</item>
     </plurals>
     <string name="import_into_new_app">导入新版服务守护</string>
+    <string name="crash_title">服务守护已崩溃</string>
+    <string name="crash_message">您可以通过 GitHub 或电子邮件报告此问题。GitHub issue 是公开的，并且需要账号。发送前请检查下方日志是否包含隐私信息。</string>
+    <string name="crash_github">在 GitHub 上报告</string>
+    <string name="crash_email">通过电子邮件发送</string>
+    <string name="crash_no_email">未找到电子邮件应用。崩溃日志已复制，请发送至 support@skln.me。</string>
+    <string name="crash_continue">打开服务守护</string>
+    <string name="crash_copied">完整崩溃日志已复制。如果 issue 中的日志被截短，请粘贴完整日志。</string>
+    <string name="crash_no_browser">无法打开浏览器。崩溃日志已复制。</string>
 </resources>
