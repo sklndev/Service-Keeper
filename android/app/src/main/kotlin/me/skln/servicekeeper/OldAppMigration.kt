@@ -36,8 +36,6 @@ object OldAppMigration {
         true
     } catch (_: Exception) { false }
 
-    fun requestBackup(context: Context): Boolean = OldAppBackupDriver(context, OLD_PACKAGE).run()
-
     fun incomingBackup(context: Context) = File(context.filesDir, "incoming_backup.json")
 
     /** Identifies the received backup, so a newer one is never mistaken for it. 0 if there is none. */

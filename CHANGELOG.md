@@ -7,7 +7,7 @@
 - **Permanent signing key**: from this version on, updates install over each other without uninstalling first.
 
 ### Added
-- **Guided move from the old app**: if the old app is installed, Service Keeper explains the Shizuku permission it needs, opens the old app and starts its backup, lets you choose the new app in the share menu, imports your monitors, settings and history, and removes the old app.
+- **Guided move from the old app**: if the old app is installed, Service Keeper shows you how to share its backup, imports your monitors, settings and history, explains the Shizuku permission it needs, and removes the old app.
 
 ### Fixed
 - **Restoring a backup**: monitoring starts right away, replaced monitors stop, unusable files are refused before anything is replaced, and monitors of apps that are disabled or not installed yet are kept.

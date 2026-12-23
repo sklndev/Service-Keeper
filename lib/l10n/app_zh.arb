@@ -269,7 +269,7 @@
   "migrationImportFailed": "导入未完成。旧版应用未作任何更改，您可以重试。",
   "migrationBadBackup": "该文件不是可用的服务守护备份。请在旧版应用中重新尝试备份。",
   "migrationRemoveTitle": "移除旧版应用",
-  "migrationRemoveBodyPermission": "数据已导入。最后一步是移除旧版应用，以免两个应用同时重启相同的服务。\n\nShizuku 会询问是否允许服务守护使用它，请选择允许。此应用需要该权限来为您移除旧版应用，并在 Android 停止服务时重新启动它们。",
+  "migrationRemoveBodyPermission": "数据已导入。最后一步是移除旧版应用，以免两个应用同时重启相同的服务。\n\nShizuku 现在会询问是否允许服务守护使用它，请选择允许。\n\n为什么再次询问：Android 将新版应用视为独立的应用，因此您授予旧版应用的权限不会转移。新版应用需要该权限来：\n• 为您移除旧版应用\n• 在 Android 停止服务时重新启动它们\n\n没有此权限，监控将无法工作。",
   "migrationRemoveBodyReady": "数据已导入。最后一步是移除旧版应用，以免两个应用同时重启相同的服务。",
   "migrationRemoveBodyNoShizuku": "数据已导入。最后一步是移除旧版应用，以免两个应用同时重启相同的服务。\n\nShizuku 未运行，因此 Android 会要求您确认。之后请启动 Shizuku 并允许服务守护使用它，否则监控将无法工作。",
   "migrationRemove": "移除旧版应用",
@@ -279,13 +279,8 @@
   "migrationDoneTitle": "全部完成",
   "migrationDoneBody": "旧版应用已移除，服务守护已准备就绪。\n\n如果主屏幕显示有关通知或电池优化的警告，请点击它。这些权限是授予旧版应用的，需要重新授予。",
   "migrationFinish": "完成",
-  "migrationBringPermission": "服务守护可以协助完成此操作，但需要先获得使用 Shizuku 的权限。继续后 Shizuku 会询问您，请选择允许。\n\n为什么再次询问：Android 将新版应用视为独立的应用，因此您授予旧版应用的权限不会转移。新版应用需要该权限来：\n• 打开旧版应用并开始备份\n• 之后移除旧版应用\n• 在 Android 停止服务时重新启动它们\n\n没有此权限，监控将无法工作。",
-  "migrationBringAuto": "接下来：\n1. 旧版应用会打开，并自动点击其备份按钮\n2. 出现分享菜单时，请选择“导入新版服务守护”。如果没有看到，请滑动列表或点击“更多”\n3. 您将返回此处确认导入\n\n部分受监控的应用可能短暂打开，因为旧版应用会重新启动它们。",
-  "migrationBringManual": "如需完全手动操作，请打开旧版应用，点击 ⋮ 菜单，选择“Backup”（备份），然后选择“导入新版服务守护”。",
-  "migrationAllowAndMove": "授权并开始",
-  "migrationMove": "开始",
-  "migrationMoveFailed": "未收到备份。旧版应用未作任何更改，您可以重试。如果您拒绝了权限，请先在 Shizuku 应用中授权服务守护。",
   "migrationLeftOut": "{count} 个无障碍或通知监控项未包含在内，因为相应权限目前在 Android 中已关闭。您可以在应用中重新添加。",
   "migrationImportedAt": "导入时间：{when}。如果您之后在旧版应用中做过更改，请先重新迁移。",
-  "migrationAgain": "重新迁移数据"
+  "migrationAgain": "重新迁移数据",
+  "migrationBringSteps": "1. 点击下方按钮打开旧版应用\n2. 点击 ⋮ 菜单，然后选择“Backup”（备份）\n3. 在分享菜单中选择“导入新版服务守护”。如果没有看到，请滑动列表或点击“更多”\n\n之后会自动返回此处确认导入。"
 }

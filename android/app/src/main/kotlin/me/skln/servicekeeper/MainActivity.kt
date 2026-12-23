@@ -54,10 +54,6 @@ class MainActivity : FlutterActivity() {
                     val removed = OldAppMigration.removeOldApp(applicationContext)
                     runOnUiThread { result.success(removed) }
                 }.start()
-                "requestOldAppBackup" -> Thread {
-                    val received = OldAppMigration.requestBackup(applicationContext)
-                    runOnUiThread { result.success(received) }
-                }.start()
                 "incomingBackupId" -> result.success(OldAppMigration.incomingBackupId(this))
                 "readIncomingBackup" -> Thread {
                     val content = try {

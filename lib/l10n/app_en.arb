@@ -734,7 +734,7 @@
   "migrationImportFailed": "The import did not finish. Your old app has not been changed, so you can try again.",
   "migrationBadBackup": "That file is not a usable Service Keeper backup. Please try the Backup option in the old app again.",
   "migrationRemoveTitle": "Remove the old app",
-  "migrationRemoveBodyPermission": "Your data is imported. The last step is removing the old app, so that both apps do not try to restart the same services.\n\nShizuku will ask whether Service Keeper may use it. Please choose to allow it. This app needs that to remove the old app for you, and to restart your services when Android stops them.",
+  "migrationRemoveBodyPermission": "Your data is imported. The last step is removing the old app, so that both apps do not try to restart the same services.\n\nShizuku will now ask whether Service Keeper may use it. Please choose to allow it.\n\nWhy it asks again: Android treats the new app as a separate app, so the permission you gave the old one does not carry over. The new app needs it to:\n• remove the old app for you\n• restart your services when Android stops them\n\nMonitoring does not work without it.",
   "migrationRemoveBodyReady": "Your data is imported. The last step is removing the old app, so that both apps do not try to restart the same services.",
   "migrationRemoveBodyNoShizuku": "Your data is imported. The last step is removing the old app, so that both apps do not try to restart the same services.\n\nShizuku is not running, so Android will ask you to confirm. Start Shizuku afterwards and allow Service Keeper to use it, because monitoring does not work without it.",
   "migrationRemove": "Remove the old app",
@@ -744,15 +744,10 @@
   "migrationDoneTitle": "All done",
   "migrationDoneBody": "The old app is gone and Service Keeper is ready.\n\nIf the main screen shows a warning about notifications or battery optimisation, tap it. Those permissions were given to the old app and have to be given again.",
   "migrationFinish": "Finish",
-  "migrationBringPermission": "Service Keeper can help with this, but it needs permission to use Shizuku first. Shizuku will ask you when you continue. Please choose to allow it.\n\nWhy it asks again: Android treats the new app as a separate app, so the permission you gave the old one does not carry over. The new app needs it to:\n• open the old app and start the backup\n• remove the old app afterwards\n• restart your services when Android stops them\n\nMonitoring does not work without it.",
-  "migrationBringAuto": "What happens next:\n1. The old app opens and its Backup button is pressed for you\n2. When the share menu appears, choose \"Import into new Service Keeper\". If you do not see it, swipe through the list or tap More\n3. You come back here to confirm the import\n\nSome of your monitored apps may open for a moment, because the old app restarts them.",
-  "migrationBringManual": "To do it all yourself, open the old app, tap the ⋮ menu, then Backup, and choose \"Import into new Service Keeper\".",
-  "migrationAllowAndMove": "Allow and start",
-  "migrationMove": "Start",
-  "migrationMoveFailed": "No backup was received. Your old app has not been changed, so you can try again. If you declined the permission, allow Service Keeper in the Shizuku app first.",
   "migrationLeftOut": "{count, plural, one{1 accessibility or notification monitor is} other{{count} accessibility or notification monitors are}} left out, because that access is switched off in Android right now. You can add them again in the app.",
   "migrationImportedAt": "Imported on {when}. If you changed anything in the old app since then, bring it over again first.",
   "migrationAgain": "Bring data over again",
   "@migrationLeftOut": {"placeholders": {"count": {"type": "int"}}},
-  "@migrationImportedAt": {"placeholders": {"when": {"type": "String"}}}
+  "@migrationImportedAt": {"placeholders": {"when": {"type": "String"}}},
+  "migrationBringSteps": "1. Tap the button below to open the old app\n2. Tap the ⋮ menu, then Backup\n3. In the share menu, choose \"Import into new Service Keeper\". If you do not see it, swipe through the list or tap More\n\nYou come back here automatically to confirm the import."
 }

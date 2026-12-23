@@ -141,10 +141,7 @@ class _MigrationScreenState extends State<MigrationScreen>
     final paragraphs = switch (state.step) {
       MigrationStep.bringData => [
           l10n.migrationBringBody,
-          if (_shizuku == ShizukuStatus.permissionDenied)
-            l10n.migrationBringPermission,
-          if (_canAskShizuku) l10n.migrationBringAuto,
-          l10n.migrationBringManual,
+          l10n.migrationBringSteps,
         ],
       MigrationStep.confirmImport => [
           if (incoming != null) ...[
@@ -201,10 +198,7 @@ class _MigrationScreenState extends State<MigrationScreen>
     switch (state.step) {
       case MigrationStep.bringData:
         return [
-          if (_canAskShizuku)
-            primary(allowed ? l10n.migrationMove : l10n.migrationAllowAndMove,
-                () => _run(_migration.requestBackup, l10n.migrationMoveFailed)),
-          (_canAskShizuku ? secondary : primary)(l10n.migrationOpenOldApp,
+          primary(l10n.migrationOpenOldApp,
               () => _run(_migration.openOldApp, l10n.migrationOpenFailed)),
           secondary(l10n.migrationLater, close),
           secondary(l10n.migrationStartFresh, _skip),

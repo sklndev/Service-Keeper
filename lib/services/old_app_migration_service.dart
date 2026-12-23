@@ -142,16 +142,11 @@ class OldAppMigrationService {
 
   Future<ShizukuStatus> shizukuStatus() => _shizuku.checkStatus();
 
-  Future<bool> _ensureShizuku() async =>
-      await _shizuku.checkStatus() == ShizukuStatus.ready ||
-      await _shizuku.requestPermission();
-
-  /// Asks for Shizuku access if needed, then has the old app back up to this one.
-  Future<bool> requestBackup() async =>
-      await _ensureShizuku() && await _call('requestOldAppBackup');
-
   /// Asks for Shizuku access if needed, then removes the old app.
   /// Returns false if the old app is still installed.
-  Future<bool> removeOldApp() async =>
-      await _ensureShizuku() && await _call('removeOldApp');
+  Future<bool> removeOldApp() async {
+    final allowed = await _shizuku.checkStatus() == ShizukuStatus.ready ||
+        await _shizuku.requestPermission();
+    return allowed && await _call('removeOldApp');
+  }
 }
