@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **More useful issue reports**: questions for the reporter, app versions, battery and background restrictions, watcher status, recent process exit reasons, and system log lines for the reported service. Long reports now lose their oldest log lines first, then whole sections, instead of being cut to 1,200 characters.
+
 ## [1.0.5] - 2026-09-09
 
 ### Added
