@@ -20,7 +20,13 @@ class ServiceManager {
       r'ServiceRecord\{(?:0x)?[0-9a-f]+ +u\d+ +([^\s/}]+)/([^\s}]+)',
       caseSensitive: false,
     );
-    for (final match in re.allMatches(raw)) {
+    final matches = re.allMatches(raw).toList();
+    final deadRe = RegExp(r'^\s*app=null\b', multiLine: true);
+    for (var i = 0; i < matches.length; i++) {
+      final match = matches[i];
+      // A record with app=null has no live process, so it isn't really running.
+      final blockEnd = i + 1 < matches.length ? matches[i + 1].start : raw.length;
+      if (deadRe.hasMatch(raw.substring(match.end, blockEnd))) continue;
       final pkg = match.group(1)!;
       var cls = match.group(2)!;
       // Expand short-form class names
@@ -94,21 +100,24 @@ class ServiceManager {
         return (true, null);
       }
 
-      // When appRestartEnabled: skip the broadcast loop (can take 20+ seconds for apps
-      // with many matching action strings like Life360) and go straight to app launch.
+      // When appRestartEnabled: try only the likeliest start broadcasts before the app launch.
+      // The full loop can take 20+ seconds for apps with many matching actions like Life360.
       // Broadcasts cannot start a non-exported JobIntentService anyway.
       // This path only ever runs while Service Keeper itself is in the foreground
       // (triggered from home_screen.dart), so the idle-relaunch gate that guards the
       // automatic background paths doesn't apply here - the user is already looking
       // at the app and asked for this restart directly.
       if (service.appRestartEnabled) {
+        final (quickOk, quickDetail) =
+            await _tryBroadcastStartFallback(service, quick: true);
+        if (quickOk) return (true, quickDetail);
         final launched = await _restartViaAppLaunch(service.packageName);
         if (launched) return (true, 'restart method: app launch');
       }
 
       // Broadcast fallback: for apps that expose exported receivers that start services.
       final (broadcastOk, broadcastReason) =
-          await _tryBroadcastStartFallback(service);
+          await _tryBroadcastStartFallback(service, quick: false);
       if (broadcastOk) return (true, broadcastReason);
 
       final reason = fallback == null
@@ -170,9 +179,17 @@ class ServiceManager {
     return true;
   }
 
-  Future<(bool, String?)> _tryBroadcastStartFallback(
-      MonitoredService service) async {
-    final actions = await _getBroadcastStartActions(service.packageName);
+  /// [quick] tries only the two likeliest start actions (2s each). Used when an app launch
+  /// can follow, since apps with many matching actions would otherwise delay it by 20s or more.
+  Future<(bool, String?)> _tryBroadcastStartFallback(MonitoredService service,
+      {required bool quick}) async {
+    final all = await _getBroadcastStartActions(service.packageName);
+    final actions = quick
+        ? all
+            .where((a) => a.toUpperCase().contains('START_SERVICE'))
+            .take(2)
+            .toList()
+        : all;
     if (actions.isEmpty) {
       return (
         false,
