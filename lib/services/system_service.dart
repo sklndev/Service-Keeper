@@ -1,8 +1,7 @@
 import 'package:flutter/services.dart';
 
 class SystemService {
-  static const _channel =
-      MethodChannel('com.shaunkleyn.service_keeper/shizuku');
+  static const _channel = MethodChannel('me.skln.servicekeeper/shizuku');
 
   Future<bool> isBatteryOptimizationExempt() async {
     try {

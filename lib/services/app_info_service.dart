@@ -1,8 +1,7 @@
 import 'package:flutter/services.dart';
 
 class AppInfoService {
-  static const _channel =
-      MethodChannel('com.shaunkleyn.service_keeper/shizuku');
+  static const _channel = MethodChannel('me.skln.servicekeeper/shizuku');
 
   static Future<Color?> getWallpaperSeedColor() async {
     try {

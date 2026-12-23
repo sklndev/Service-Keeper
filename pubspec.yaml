@@ -73,6 +73,7 @@ flutter:
   assets:
     - lib/assets/logo-white-no-bg.png
     - lib/assets/logo-no-bg.png
+    - lib/assets/welcome.webp
   fonts:
     - family: Inter
       fonts:

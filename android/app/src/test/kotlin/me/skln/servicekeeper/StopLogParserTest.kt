@@ -1,6 +1,6 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
-import com.shaunkleyn.service_keeper.StopLogParser.Event
+import me.skln.servicekeeper.StopLogParser.Event
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

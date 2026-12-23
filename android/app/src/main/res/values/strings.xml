@@ -20,4 +20,5 @@
         <item quantity="one">Monitoring %d service</item>
         <item quantity="other">Monitoring %d services</item>
     </plurals>
+    <string name="import_into_new_app">Import into new Service Keeper</string>
 </resources>

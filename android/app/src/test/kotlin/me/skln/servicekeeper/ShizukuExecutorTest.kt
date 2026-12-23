@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
