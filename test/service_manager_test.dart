@@ -4,7 +4,8 @@ import 'package:service_keeper/services/service_manager.dart';
 import 'package:service_keeper/services/shizuku_service.dart';
 
 const _pkg = 'com.example.app';
-const _dead = '* ServiceRecord{fd9fefb u0 $_pkg/.BarService c:shell}\n    app=null\n';
+const _dead =
+    '* ServiceRecord{fd9fefb u0 $_pkg/.BarService c:shell}\n    app=null\n';
 const _live =
     '* ServiceRecord{fd9fefb u0 $_pkg/.BarService c:shell}\n    app=ProcessRecord{4c 1:$_pkg/u0a1}\n';
 
@@ -66,6 +67,7 @@ void main() {
     final (ok, detail) = await ServiceManager(shizuku).startService(_service());
     expect(ok, isTrue);
     expect(detail, 'restart method: app launch');
-    expect(shizuku.commands.where((c) => c.startsWith('am broadcast')), hasLength(2));
+    expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
+        hasLength(2));
   });
 }

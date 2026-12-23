@@ -25,7 +25,8 @@ class ServiceManager {
     for (var i = 0; i < matches.length; i++) {
       final match = matches[i];
       // A record with app=null has no live process, so it isn't really running.
-      final blockEnd = i + 1 < matches.length ? matches[i + 1].start : raw.length;
+      final blockEnd =
+          i + 1 < matches.length ? matches[i + 1].start : raw.length;
       if (deadRe.hasMatch(raw.substring(match.end, blockEnd))) continue;
       final pkg = match.group(1)!;
       var cls = match.group(2)!;
