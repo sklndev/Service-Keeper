@@ -5,6 +5,11 @@
 ### Added
 - **More useful issue reports**: questions for the reporter, app versions, battery and background restrictions, watcher status, recent process exit reasons, and system log lines for the reported service. Long reports now lose their oldest log lines first, then whole sections, instead of being cut to 1,200 characters.
 
+### Fixed
+- **Dead services shown as running** (#12): a service record without a live process no longer counts as running.
+- **Missed service kills** (#12): the real-time watcher now also reacts when Android kills an app's process or stops a service because its app is idle.
+- **App launched when a broadcast would do** (#12): the likeliest start broadcasts are tried before launching the app.
+
 ## [1.0.5] - 2026-09-09
 
 ### Added

@@ -36,6 +36,9 @@ class KeeperForegroundService : Service() {
         private const val NOTIF_LISTENER_NOTIF_OFF_KEY = "flutter.notif_listener_notif_off"
         private const val AUDIT_KEY = "flutter.pending_audit_events"
         private const val RELAUNCH_POLL_INTERVAL_MS = 10_000L
+        private const val KILL_CHECK_SPACING_MS = 60_000L
+        // The kill is logged before the process is gone; checking too early still sees it running.
+        private const val KILL_SETTLE_MS = 2_000L
         private var notifId = 2000
 
         fun start(context: Context, serviceCount: Int? = null) {
@@ -156,7 +159,7 @@ class KeeperForegroundService : Service() {
         stopA11yObserver()
         stopNotifObserver()
         stopUnlockReceiver()
-        relaunchPollHandler.removeCallbacks(relaunchPollRunnable)
+        relaunchPollHandler.removeCallbacksAndMessages(null) // poll and pending kill checks
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -193,6 +196,8 @@ class KeeperForegroundService : Service() {
     private fun drainPendingRelaunches() {
         val pending = PendingRelaunchQueue.drainAll(applicationContext)
         for (entry in pending) {
+            // A broadcast or the app itself may have recovered the service since it was queued.
+            if (ShizukuExecutor.isServiceRunning(entry.packageName, entry.serviceClass)) continue
             appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_ATTEMPTED", "AUTOMATIC", "deferred relaunch, device now idle")
             val appStarted = restartApp(entry.packageName)
             if (appStarted) {
@@ -485,33 +490,34 @@ class KeeperForegroundService : Service() {
         }
     }
 
-    // Matches both "Force stopping service" (am force-stop) and "Stopping service:" (graceful/crash)
-    private val serviceStopRe = Regex(
-        """(?:Force stopping service|Stopping service:?)\s+ServiceRecord\{[^}]* u\d+ ([^\s/}]+)/([^\s}]+)""",
-        RegexOption.IGNORE_CASE
-    )
+    // Latest scheduled kill check per package. Only touched from the logcat thread.
+    private val killCheckAt = mutableMapOf<String, Long>()
 
-    // Matches process death (OOM kill, crash) — catches services not individually logged
-    private val processDeathRe = Regex(
-        """Process ([^\s(]+) \(pid \d+\) has died""",
-        RegexOption.IGNORE_CASE
-    )
+    // One kill can log several stop lines; without this each would run its own recovery.
+    private val recoveringServices: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
 
     private fun handleLogLine(line: String) {
-        when {
-            line.contains("stopping service", ignoreCase = true) -> {
-                val match = serviceStopRe.find(line) ?: return
-                val pkg = match.groupValues[1]
-                var cls = match.groupValues[2]
-                if (cls.startsWith(".")) cls = pkg + cls
-                triggerRestartForService(pkg, cls)
+        when (val event = StopLogParser.parse(line)) {
+            is StopLogParser.Event.ServiceStopped -> triggerRestartForService(event.packageName, event.serviceClass)
+            is StopLogParser.Event.ProcessDied -> triggerRestartForPackage(event.packageName)
+            is StopLogParser.Event.ProcessKilled -> {
+                // Most kills are unrelated cached apps; skip them before scheduling anything.
+                if (!mayBeMonitored(event.packageName)) return
+                val now = android.os.SystemClock.uptimeMillis()
+                val previous = killCheckAt[event.packageName] ?: 0L
+                if (previous > now) return // the pending check covers this kill
+                // Space checks out, or an app the system keeps killing would restart in a tight loop.
+                val next = maxOf(now + KILL_SETTLE_MS, previous + KILL_CHECK_SPACING_MS)
+                killCheckAt[event.packageName] = next
+                relaunchPollHandler.postAtTime({ triggerRestartForPackage(event.packageName) }, next)
             }
-            line.contains("has died", ignoreCase = true) -> {
-                val match = processDeathRe.find(line) ?: return
-                triggerRestartForPackage(match.groupValues[1])
-            }
+            null -> {}
         }
     }
+
+    private fun mayBeMonitored(pkg: String): Boolean =
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(SERVICES_KEY, null)?.contains("\"$pkg\"") == true
 
     private fun triggerRestartForService(pkg: String, cls: String) {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -550,6 +556,7 @@ class KeeperForegroundService : Service() {
     }
 
     private fun handleServiceStopped(pkg: String, cls: String, label: String, notifEnabled: Boolean, appRestartEnabled: Boolean) {
+        if (!recoveringServices.add("$pkg/$cls")) return
         try {
             Thread.sleep(500)
             // Skip if service already recovered on its own
@@ -589,7 +596,10 @@ class KeeperForegroundService : Service() {
             } else {
                 appendAuditEvent(pkg, cls, label, "RESTART_FAILED", "AUTOMATIC", result.detail)
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        } finally {
+            recoveringServices.remove("$pkg/$cls")
+        }
     }
 
     private fun restartApp(pkg: String): Boolean {
