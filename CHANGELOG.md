@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.0] - 2026-12-23
 
 ### Changed
 - **New app ID**: Service Keeper is now `me.skln.servicekeeper` instead of `com.shaunkleyn.service_keeper`. Android installs it next to the old app instead of updating it.
