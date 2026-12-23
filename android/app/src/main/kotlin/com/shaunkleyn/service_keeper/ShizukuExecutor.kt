@@ -44,17 +44,22 @@ object ShizukuExecutor {
         }
     }
 
-    private fun parseDumpsysServices(output: String): List<Pair<String, String>> {
+    internal fun parseDumpsysServices(output: String): List<Pair<String, String>> {
         val re = Regex(
             """ServiceRecord\{(?:0x)?[0-9a-f]+ +u\d+ +([^\s/}]+)/([^\s}]+)""",
             RegexOption.IGNORE_CASE
         )
-        return re.findAll(output).map { match ->
+        val matches = re.findAll(output).toList()
+        val deadRe = Regex("""^\s*app=null\b""", RegexOption.MULTILINE)
+        return matches.mapIndexedNotNull { i, match ->
+            // app=null means the record has no live process.
+            val blockEnd = if (i + 1 < matches.size) matches[i + 1].range.first else output.length
+            if (deadRe.containsMatchIn(output.substring(match.range.last + 1, blockEnd))) return@mapIndexedNotNull null
             val pkg = match.groupValues[1]
             var cls = match.groupValues[2]
             if (cls.startsWith(".")) cls = pkg + cls
             Pair(pkg, cls)
-        }.toList()
+        }
     }
 
     fun startServiceDetailed(
@@ -75,6 +80,8 @@ object ShizukuExecutor {
             var appRestartSkipped = false
             if (appRestartEnabled) {
                 if (allowAppRestartNow) {
+                    val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
+                    if (quick.ok) return quick
                     val launched = restartViaAppLaunch(packageName)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
@@ -87,7 +94,7 @@ object ShizukuExecutor {
                 }
             }
 
-            val broadcast = tryBroadcastStartFallback(packageName, serviceClass)
+            val broadcast = tryBroadcastStartFallback(packageName, serviceClass, quick = false)
             if (broadcast.ok) return broadcast
 
             // Accessibility services cannot be started via am, toggle the settings key instead.
@@ -213,8 +220,13 @@ object ShizukuExecutor {
         return startServiceDetailed(packageName, serviceClass, appRestartEnabled).ok
     }
 
-    private fun tryBroadcastStartFallback(packageName: String, serviceClass: String): StartResult {
-        val actions = getBroadcastStartActions(packageName)
+    /**
+     * [quick] tries only the two likeliest start actions (2s each). Used when an app launch can
+     * follow, since apps with many matching actions would otherwise delay it by 20s or more.
+     */
+    private fun tryBroadcastStartFallback(packageName: String, serviceClass: String, quick: Boolean): StartResult {
+        val all = getBroadcastStartActions(packageName)
+        val actions = if (quick) all.filter { it.contains("START_SERVICE", ignoreCase = true) }.take(2) else all
         if (actions.isEmpty()) {
             return StartResult(false, "no matching exported start/toggle broadcast actions found")
         }

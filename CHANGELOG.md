@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Dead services shown as running** (#12): a service record without a live process no longer counts as running.
+- **Missed service kills** (#12): the real-time watcher now also reacts when Android kills an app's process or stops a service because its app is idle.
+- **App launched when a broadcast would do** (#12): the likeliest start broadcasts are tried before launching the app.
+
 ## [1.0.5] - 2026-09-09
 
 ### Added

@@ -1,0 +1,73 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_keeper/models/monitored_service.dart';
+import 'package:service_keeper/services/service_manager.dart';
+import 'package:service_keeper/services/shizuku_service.dart';
+
+const _pkg = 'com.example.app';
+const _dead =
+    '* ServiceRecord{fd9fefb u0 $_pkg/.BarService c:shell}\n    app=null\n';
+const _live =
+    '* ServiceRecord{fd9fefb u0 $_pkg/.BarService c:shell}\n    app=ProcessRecord{4c 1:$_pkg/u0a1}\n';
+
+/// Direct starts fail; [_startAction] (if any) is the broadcast that starts the service.
+class _FakeShizuku extends ShizukuService {
+  _FakeShizuku(this._startAction);
+  final String? _startAction;
+  final commands = <String>[];
+  bool running = false;
+
+  @override
+  Future<String?> exec(String command) async {
+    commands.add(command);
+    if (command.startsWith('am start-foreground-service') ||
+        command.startsWith('am startservice')) {
+      return 'Error: Requires permission not exported from uid 1';
+    }
+    if (_startAction != null && command.contains('-a $_startAction ')) {
+      running = true;
+    }
+    if (command.startsWith('dumpsys activity services')) {
+      return running ? _live : _dead;
+    }
+    if (command.startsWith('cmd package resolve-activity')) {
+      return '$_pkg/.MainActivity';
+    }
+    return '';
+  }
+}
+
+MonitoredService _service() => MonitoredService.fromJson({
+      'packageName': _pkg,
+      'serviceClass': '$_pkg.BarService',
+      'displayLabel': 'BarService',
+      'intervalMinutes': 15,
+      'enabled': true,
+      'appRestartEnabled': true,
+    });
+
+void main() {
+  test('a record with app=null is not running', () async {
+    final shizuku = _FakeShizuku(null);
+    final manager = ServiceManager(shizuku);
+    expect(await manager.isServiceRunning(_service()), isFalse);
+    shizuku.running = true;
+    expect(await manager.isServiceRunning(_service()), isTrue);
+  });
+
+  test('a start broadcast is preferred over launching the app', () async {
+    final shizuku = _FakeShizuku('$_pkg.INTENT_START_SERVICE');
+    final (ok, detail) = await ServiceManager(shizuku).startService(_service());
+    expect(ok, isTrue);
+    expect(detail, contains('INTENT_START_SERVICE'));
+    expect(shizuku.commands.where((c) => c.startsWith('am start -n')), isEmpty);
+  });
+
+  test('launches the app after at most two broadcasts', () async {
+    final shizuku = _FakeShizuku(null);
+    final (ok, detail) = await ServiceManager(shizuku).startService(_service());
+    expect(ok, isTrue);
+    expect(detail, 'restart method: app launch');
+    expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
+        hasLength(2));
+  });
+}
