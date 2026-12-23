@@ -7,6 +7,7 @@
 - **Permanent signing key**: from this version on, updates install over each other without uninstalling first. This also works between the smaller per-device APKs and the universal one.
 
 ### Added
+- **More useful issue reports**: questions for the reporter, app versions, battery and background restrictions, watcher status, recent process exit reasons, and system log lines for the reported service. Long reports now lose their oldest log lines first, then whole sections, instead of being cut to 1,200 characters.
 - **Welcome screen** on the first start, with a button to switch between English and Simplified Chinese. The same button is on the screens for moving from the old app.
 - **Guided move from the old app**: if the old app is installed, Service Keeper shows you how to share its backup, imports your monitors, settings and history, explains the Shizuku permission it needs, and removes the old app.
 
