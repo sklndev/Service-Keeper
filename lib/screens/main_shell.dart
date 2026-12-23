@@ -8,17 +8,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:service_keeper/widgets/page_banner.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../app_settings_notifier.dart';
-import '../models/audit_event.dart';
-import '../services/app_info_service.dart';
 import '../services/backup_service.dart';
 import '../services/database_service.dart';
+import '../services/old_app_migration_service.dart';
+import '../services/restore_service.dart';
 import '../services/shizuku_service.dart';
 import '../services/storage_service.dart';
 import '../services/system_service.dart';
 import 'about_screen.dart';
 import 'accessibility_monitor_screen.dart';
 import 'home_screen.dart';
+import 'migration_screen.dart';
 import 'notification_monitor_screen.dart';
 import 'settings_screen.dart';
 
@@ -97,6 +97,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _checkShizuku();
       _checkBatteryOptimization();
       _checkNotificationPermission();
+      _maybeShowMigration();
     }
   }
 
@@ -106,6 +107,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await _checkBatteryOptimization();
     await _checkNotificationPermission();
     await _loadIntervalSetting();
+    await _maybeShowMigration();
+  }
+
+  bool _migrationOpen = false;
+  bool _migrationPostponed = false;
+
+  Future<void> _maybeShowMigration() async {
+    if (_migrationOpen) return;
+    _migrationOpen = true;
+    try {
+      final migration = OldAppMigrationService();
+      // "Later" lasts until the next start, but a newly shared backup always opens.
+      if (!await migration.shouldShow(postponed: _migrationPostponed)) return;
+      if (!mounted) return;
+      await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const MigrationScreen()));
+      _migrationPostponed = true;
+      if (!mounted) return;
+      for (final refresh in _refreshCallbacks.values) {
+        refresh();
+      }
+      await _checkShizuku();
+    } finally {
+      _migrationOpen = false;
+    }
   }
 
   Future<void> _loadIntervalSetting() async {
@@ -519,25 +545,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         return;
       }
 
-      final backup = BackupService.decode(content);
-
-      // Detect installed packages via native bridge
-      final appInfo = AppInfoService();
-      final installed = await appInfo.getInstalledServices();
-      final installedPackages = installed.map((s) => s.packageName).toSet();
-
-      final missingPackages =
-          BackupService.findMissingPackages(backup.services, installedPackages);
-      final adjustedServices = BackupService.disableMissingServices(
-          backup.services, missingPackages);
-      final adjustedA11yKeys = BackupService.filterKeysForMissing(
-          backup.a11yMonitoredKeys, missingPackages);
-      final adjustedNotifKeys = BackupService.filterKeysForMissing(
-          backup.notifMonitoredKeys, missingPackages);
-      final adjustedA11yNotifOff = BackupService.filterKeysForMissing(
-          backup.a11yNotifOffKeys, missingPackages);
-      final adjustedNotifListenerNotifOff = BackupService.filterKeysForMissing(
-          backup.notifListenerNotifOffKeys, missingPackages);
+      final prepared = await RestoreService.prepare(content);
+      final missingPackages = prepared.missingPackages;
+      final adjustedServices = prepared.services;
+      final adjustedA11yKeys = prepared.a11yKeys;
+      final adjustedNotifKeys = prepared.notifKeys;
 
       if (!mounted) return;
       final currentServices = await _storage.loadServices();
@@ -551,7 +563,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 (adjustedServices.length).toString(),
                 (adjustedA11yKeys.length).toString(),
                 (adjustedNotifKeys.length).toString(),
-                (backup.auditLog.length).toString(),
+                (prepared.events.length).toString(),
                 missingPackages.isNotEmpty
                     ? context.l10n.restoreMissingWarning(missingPackages.length)
                     : ''),
@@ -568,25 +580,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       );
       if (ok != true) return;
 
-      // Restore data
-      await _storage.saveServices(adjustedServices);
-      await _storage.saveA11yMonitoredKeys(adjustedA11yKeys);
-      await _storage.saveNotifMonitoredKeys(adjustedNotifKeys);
-      await _storage.saveA11yNotifOffKeys(adjustedA11yNotifOff);
-      await _storage
-          .saveNotifListenerNotifOffKeys(adjustedNotifListenerNotifOff);
-      await _storage.saveRestoredMissingPackages(missingPackages);
-      await _db.importAuditEvents(
-          backup.auditLog.map((e) => AuditEvent.fromMap(e)).toList());
-
-      // Restore app settings
-      final prefs = await SharedPreferences.getInstance();
-      final s = backup.settings;
-      await prefs.setBool('use_app_colors', s.useAppColors);
-      await prefs.setBool('global_interval_enabled', s.globalIntervalEnabled);
-      await prefs.setInt('default_check_interval', s.defaultCheckInterval);
-      await prefs.setBool('use_material_you', s.useMaterialYou);
-      colorfulCardsNotifier.value = s.useAppColors;
+      await RestoreService.apply(prepared, _storage, _db);
       _loadIntervalSetting();
 
       _refreshCallbacks[0]?.call();
@@ -602,7 +596,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   missingPackages.isNotEmpty
                       ? context.l10n.restoreMissingCount(missingPackages.length)
                       : '',
-                  (backup.auditLog.length).toString()),
+                  (prepared.events.length).toString()),
             ),
           ),
         );

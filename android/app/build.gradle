@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace "com.shaunkleyn.service_keeper"
+    namespace "me.skln.servicekeeper"
     compileSdk 36
     ndkVersion "28.2.13676358"
 
@@ -20,16 +20,30 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.shaunkleyn.service_keeper"
+        applicationId "me.skln.servicekeeper"
         minSdk 26
         targetSdk 35
         versionCode flutter.versionCode
         versionName flutter.versionName
     }
 
+    // Release builds are signed with the permanent key when it is provided, as in the
+    // release workflow. Without it they use the debug key and must not be published.
+    def releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias "service-keeper"
+                keyPassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig releaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 }

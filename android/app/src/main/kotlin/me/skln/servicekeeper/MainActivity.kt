@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,7 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import rikka.shizuku.Shizuku
 
 class MainActivity : FlutterActivity() {
-    private val channel = "com.shaunkleyn.service_keeper/shizuku"
+    private val channel = "me.skln.servicekeeper/shizuku"
     private val shizukuPermCode = 1001
     private val notifPermCode = 1002
     private var pendingNotifResult: MethodChannel.Result? = null
@@ -46,6 +46,29 @@ class MainActivity : FlutterActivity() {
                             else result.error("EXEC_FAILED", "Shizuku exec returned null", null)
                         }
                     }.start()
+                }
+                "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))
+                "openOldApp" -> result.success(OldAppMigration.openOldApp(this))
+                "requestOldAppSystemRemoval" -> result.success(OldAppMigration.requestSystemRemoval(this))
+                "removeOldApp" -> Thread {
+                    val removed = OldAppMigration.removeOldApp(applicationContext)
+                    runOnUiThread { result.success(removed) }
+                }.start()
+                "requestOldAppBackup" -> Thread {
+                    val received = OldAppMigration.requestBackup(applicationContext)
+                    runOnUiThread { result.success(received) }
+                }.start()
+                "incomingBackupId" -> result.success(OldAppMigration.incomingBackupId(this))
+                "readIncomingBackup" -> Thread {
+                    val content = try {
+                        OldAppMigration.incomingBackup(applicationContext).readText()
+                    } catch (_: Exception) { null }
+                    runOnUiThread { result.success(content) }
+                }.start()
+                "clearIncomingBackup" -> {
+                    val id = call.argument<Number>("id")?.toLong()
+                    val same = id == OldAppMigration.incomingBackupId(this)
+                    result.success(same && OldAppMigration.incomingBackup(this).delete())
                 }
                 "getInstalledServices" -> {
                     val includeSystem = call.argument<Boolean>("includeSystem") ?: false

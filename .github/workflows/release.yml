@@ -1,0 +1,74 @@
+name: Release
+
+# Pushing a tag such as v1.1.0 builds a signed APK and prepares a draft release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  # Certificate of the permanent signing key. Android only installs updates signed with it.
+  SIGNING_CERT_SHA256: f9de634863b8c8b59d653908e964f187d35e13fdc26d8c90efc3e2462165debc
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+    - name: Check that the tag matches the app version
+      run: |
+        version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+        test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+
+    - name: Set up Java
+      uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      with:
+        distribution: 'zulu'
+        java-version: '17'
+
+    - name: Set up Flutter
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+      with:
+        flutter-version: '3.38.10'
+        channel: stable
+        cache: true
+
+    - name: Install dependencies
+      run: flutter pub get
+
+    - name: Run tests
+      run: flutter test
+
+    - name: Load signing key
+      env:
+        RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      run: |
+        test -n "$RELEASE_KEYSTORE_BASE64" || { echo "RELEASE_KEYSTORE_BASE64 secret is missing"; exit 1; }
+        printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+    # One universal APK only. Per-ABI builds get different version codes, so switching
+    # between the two kinds would fail as a downgrade.
+    - name: Build signed APK
+      env:
+        RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+        RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+      run: flutter build apk --release
+
+    - name: Verify signature
+      run: |
+        apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+        "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -q "$SIGNING_CERT_SHA256" || { echo "Not signed with the permanent key"; exit 1; }
+
+    - name: Create draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release create "$GITHUB_REF_NAME" build/app/outputs/flutter-apk/app-release.apk --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+
+    - name: Remove signing key
+      if: always()
+      run: rm -f "$RUNNER_TEMP/release.jks"

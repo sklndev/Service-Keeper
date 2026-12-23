@@ -79,10 +79,10 @@ class _AboutScreenState extends State<AboutScreen> {
           ListTile(
             leading: const Icon(Icons.code),
             title: Text(context.l10n.sourceCode),
-            subtitle: const Text('github.com/shaunkleyn/Service-Keeper'),
+            subtitle: const Text('github.com/sklndev/Service-Keeper'),
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
-              Uri.parse('https://github.com/shaunkleyn/Service-Keeper'),
+              Uri.parse('https://github.com/sklndev/Service-Keeper'),
               mode: LaunchMode.externalApplication,
             ),
           ),
@@ -92,8 +92,7 @@ class _AboutScreenState extends State<AboutScreen> {
             subtitle: Text(context.l10n.openAnIssueOnGitHub),
             trailing: const Icon(Icons.open_in_new, size: 18),
             onTap: () => launchUrl(
-              Uri.parse(
-                  'https://github.com/shaunkleyn/Service-Keeper/issues/new'),
+              Uri.parse('https://github.com/sklndev/Service-Keeper/issues/new'),
               mode: LaunchMode.externalApplication,
             ),
           ),

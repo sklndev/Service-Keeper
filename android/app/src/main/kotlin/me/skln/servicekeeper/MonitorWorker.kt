@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -18,7 +18,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         private const val SERVICES_KEY = "flutter.monitored_services"
         private const val AUDIT_KEY = "flutter.pending_audit_events"
         private const val CHANNEL_ID = "service_keeper_restarts"
-        private const val GROUP_KEY = "com.shaunkleyn.service_keeper.RESTARTS"
+        private const val GROUP_KEY = "me.skln.servicekeeper.RESTARTS"
         private const val SUMMARY_ID = 999
         private var notifId = 1000
 

@@ -284,6 +284,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final name = await _appInfo.getAppName(pkg);
       if (name == null) uninstalledPkgs.add(pkg);
     }
+    // Restored monitors wait, disabled, for their app to be installed again.
+    uninstalledPkgs.removeAll(await _storage.loadRestoredMissingPackages());
     if (uninstalledPkgs.isEmpty) return;
     for (final s
         in services.where((s) => uninstalledPkgs.contains(s.packageName))) {

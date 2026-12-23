@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
