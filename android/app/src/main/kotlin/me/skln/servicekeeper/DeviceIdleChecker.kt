@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 import android.app.KeyguardManager
 import android.content.Context

@@ -1,4 +1,4 @@
-package com.shaunkleyn.service_keeper
+package me.skln.servicekeeper
 
 /** Turns ActivityManager log lines into stop events. No Android dependencies, so it is unit-testable. */
 object StopLogParser {

@@ -9,17 +9,17 @@
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white&style=for-the-badge"/>
   <br/>
   <!-- Build / Activity -->
-  <a href="https://github.com/sklndev/Service-Keeper/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/shaunkleyn/Service-Keeper/build.yml?style=for-the-badge&logo=githubactions&logoColor=white"/></a>
-  <img alt="Last Commit" src="https://img.shields.io/github/last-commit/shaunkleyn/Service-Keeper?style=for-the-badge"/>
+  <a href="https://github.com/sklndev/Service-Keeper/actions/workflows/build.yml"><img alt="Build Status" src="https://img.shields.io/github/actions/workflow/status/sklndev/Service-Keeper/build.yml?style=for-the-badge&logo=githubactions&logoColor=white"/></a>
+  <img alt="Last Commit" src="https://img.shields.io/github/last-commit/sklndev/Service-Keeper?style=for-the-badge"/>
   <img alt="Issues" src="https://img.shields.io/github/issues/sklndev/Service-Keeper?style=for-the-badge"/>
   <br/>
   <!-- Stars -->
-  <a href="https://github.com/sklndev/Service-Keeper/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/shaunkleyn/Service-Keeper?color=ffff00&style=for-the-badge&labelColor=a1a116"/></a>
+  <a href="https://github.com/sklndev/Service-Keeper/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/sklndev/Service-Keeper?color=ffff00&style=for-the-badge&labelColor=a1a116"/></a>
   <!-- Downloads -->
-  <a href="https://github.com/sklndev/Service-Keeper/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/shaunkleyn/Service-Keeper/total?color=00bcd4&style=for-the-badge&labelColor=006064"/></a>
+  <a href="https://github.com/sklndev/Service-Keeper/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/sklndev/Service-Keeper/total?color=00bcd4&style=for-the-badge&labelColor=006064"/></a>
   <br/>
   <!-- Distribution -->
-  <a href="https://github.com/sklndev/Service-Keeper/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/shaunkleyn/Service-Keeper?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63"/></a>
+  <a href="https://github.com/sklndev/Service-Keeper/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/sklndev/Service-Keeper?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63"/></a>
   <a href="LICENSE"><img alt="License: GPL v3" src="https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge"/></a>
 </p>
 
@@ -229,7 +229,7 @@ flutter build appbundle --release    # Play Store bundle
 ## 🛠️ How it Works
 
 **Shizuku bridge**
-All privileged operations go through a single `MethodChannel` (`com.shaunkleyn.service_keeper/shizuku`). Kotlin receives calls, spawns a Shizuku process, runs the shell command, and returns stdout to Dart.
+All privileged operations go through a single `MethodChannel` (`me.skln.servicekeeper/shizuku`). Kotlin receives calls, spawns a Shizuku process, runs the shell command, and returns stdout to Dart.
 
 Shell commands used:
 - `dumpsys activity services [pkg]` — detect running services

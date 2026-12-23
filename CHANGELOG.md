@@ -2,7 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+- **New app ID**: Service Keeper is now `me.skln.servicekeeper` instead of `com.shaunkleyn.service_keeper`. Android installs it next to the old app instead of updating it.
+- **Permanent signing key**: from this version on, updates install over each other without uninstalling first. This also works between the smaller per-device APKs and the universal one.
+
+### Added
+- **Welcome screen** on the first start, with a button to switch between English and Simplified Chinese. The same button is on the screens for moving from the old app.
+- **Guided move from the old app**: if the old app is installed, Service Keeper shows you how to share its backup, imports your monitors, settings and history, explains the Shizuku permission it needs, and removes the old app.
+
 ### Fixed
+- **Restoring a backup**: monitoring starts right away, replaced monitors stop, unusable files are refused before anything is replaced, and monitors of apps that are disabled or not installed yet are kept.
 - **Dead services shown as running** (#12): a service record without a live process no longer counts as running.
 - **Missed service kills** (#12): the real-time watcher now also reacts when Android kills an app's process or stops a service because its app is idle.
 - **App launched when a broadcast would do** (#12): the likeliest start broadcasts are tried before launching the app.

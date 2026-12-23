@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/l10n.dart';
 import '../app_settings_notifier.dart';
 import '../services/storage_service.dart';
+import '../widgets/language_toggle.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -87,17 +88,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     if (selected == null || !mounted) return;
-    bool saved;
-    try {
-      saved = await saveAppLanguage(selected);
-    } catch (_) {
-      saved = false;
-    }
-    if (!saved && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.languageSaveFailed)),
-      );
-    }
+    await changeAppLanguage(context, selected);
   }
 
   Future<void> _setAppColors(bool value) async {

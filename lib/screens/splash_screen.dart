@@ -2,6 +2,7 @@ import '../l10n/l10n.dart';
 import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import 'main_shell.dart';
+import 'welcome_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -111,11 +112,14 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
 
     await _exitCtrl.forward();
+    final showWelcome = await WelcomeScreen.shouldShow();
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
-        pageBuilder: (_, __, ___) => const MainShell(),
+        pageBuilder: (_, __, ___) => showWelcome
+            ? const WelcomeScreen(next: MainShell())
+            : const MainShell(),
         transitionDuration: Duration.zero,
       ),
     );

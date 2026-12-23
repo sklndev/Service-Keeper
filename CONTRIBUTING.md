@@ -42,7 +42,7 @@ This project adheres to a simple code of conduct:
    ```
 3. **Add upstream remote**:
    ```bash
-   git remote add upstream https://github.com/shaunkleyn/Service-Keeper.git
+   git remote add upstream https://github.com/sklndev/Service-Keeper.git
    ```
 4. **Install dependencies**:
    ```bash
@@ -297,7 +297,7 @@ Any mockups, examples, or relevant information.
 ## Questions?
 
 - Check the [FAQ](README.md#-faq) in the README
-- Search [existing issues](https://github.com/shaunkleyn/Service-Keeper/issues)
+- Search [existing issues](https://github.com/sklndev/Service-Keeper/issues)
 - Open a new issue with the `question` label
 
 ---
