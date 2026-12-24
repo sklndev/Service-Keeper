@@ -1,0 +1,7 @@
+Relaunching apps is now less disruptive.
+
+- You return to exactly the screen you were on
+- Apps are no longer opened again and again for services that only run when needed
+- A short message appears if pop-up notifications are off
+
+See CHANGELOG.md for full details.
