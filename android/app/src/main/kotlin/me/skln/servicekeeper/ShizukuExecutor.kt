@@ -70,7 +70,6 @@ object ShizukuExecutor {
         context: Context,
         packageName: String,
         serviceClass: String,
-        label: String,
         appRestartEnabled: Boolean = false,
         allowAppRestartNow: Boolean = true
     ): StartResult {
@@ -88,7 +87,7 @@ object ShizukuExecutor {
                 if (allowAppRestartNow) {
                     val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
                     if (quick.ok) return quick
-                    val launched = relaunchApp(context, packageName, label)
+                    val launched = relaunchApp(context, packageName)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
                     // even when service visibility in dumpsys is delayed.
@@ -141,10 +140,10 @@ object ShizukuExecutor {
         AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
     /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
-    fun relaunchApp(context: Context, packageName: String, label: String): Boolean =
+    fun relaunchApp(context: Context, packageName: String): Boolean =
         relauncher.relaunch(packageName) {
             // Android 12+ cuts toasts off after two lines, so keep this text short.
-            val text = context.appString(R.string.relaunch_toast, label)
+            val text = context.appString(R.string.relaunch_toast, context.getAppName(packageName))
             Handler(Looper.getMainLooper()).post {
                 Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             }

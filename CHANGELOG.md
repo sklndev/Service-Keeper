@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- **Relaunch message**: it now names the app being restarted, such as KinScreen, instead of its internal service.
+
 ## [1.1.3] - 2026-12-24
 
 ### Added
