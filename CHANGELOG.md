@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.1] - 2026-12-24
 
 ### Added
 - **Crash reports**: after a crash, the next start shows the crash log and can open it as a pre-filled GitHub issue or an email to support. It includes the error, memory use, storage sizes, recent process exits and the app's own log.
