@@ -82,7 +82,8 @@ void main() {
         hasLength(2));
   });
 
-  test('an automatic restart queues the app launch, a manual one does not', () async {
+  test('an automatic restart queues the app launch, a manual one does not',
+      () async {
     final shizuku = _FakeShizuku(null);
     final manager = ServiceManager(shizuku);
     expect(await manager.startService(_service(), automatic: true),
