@@ -34,8 +34,8 @@ class _FakeShizuku extends ShizukuService {
   }
 
   @override
-  Future<bool> relaunchApp(String packageName) async {
-    relaunched.add(packageName);
+  Future<bool> relaunchApp(String packageName, String label) async {
+    relaunched.add('$packageName $label');
     return true;
   }
 }
@@ -71,7 +71,7 @@ void main() {
     final (ok, detail) = await ServiceManager(shizuku).startService(_service());
     expect(ok, isTrue);
     expect(detail, 'restart method: app launch');
-    expect(shizuku.relaunched, [_pkg]);
+    expect(shizuku.relaunched, ['$_pkg BarService']);
     expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
         hasLength(2));
   });

@@ -1,5 +1,9 @@
 package me.skln.servicekeeper
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -63,8 +67,10 @@ object ShizukuExecutor {
     }
 
     fun startServiceDetailed(
+        context: Context,
         packageName: String,
         serviceClass: String,
+        label: String,
         appRestartEnabled: Boolean = false,
         allowAppRestartNow: Boolean = true
     ): StartResult {
@@ -82,7 +88,7 @@ object ShizukuExecutor {
                 if (allowAppRestartNow) {
                     val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
                     if (quick.ok) return quick
-                    val launched = relaunchApp(packageName)
+                    val launched = relaunchApp(context, packageName, label)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
                     // even when service visibility in dumpsys is delayed.
@@ -134,8 +140,15 @@ object ShizukuExecutor {
     private val relauncher =
         AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
-    /** Opens the app and returns to the previous one. Blocking. */
-    fun relaunchApp(packageName: String): Boolean = relauncher.relaunch(packageName)
+    /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
+    fun relaunchApp(context: Context, packageName: String, label: String): Boolean =
+        relauncher.relaunch(packageName) {
+            // Android 12+ cuts toasts off after two lines, so keep this text short.
+            val text = context.appString(R.string.relaunch_toast, label)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            }
+        }
 
     private fun tryAccessibilityToggle(packageName: String, serviceClass: String): StartResult {
         val current = exec("settings get secure enabled_accessibility_services")?.trim()
@@ -178,10 +191,6 @@ object ShizukuExecutor {
         } else {
             StartResult(false, "accessibility toggle attempted but service not detected running")
         }
-    }
-
-    fun startService(packageName: String, serviceClass: String, appRestartEnabled: Boolean = false): Boolean {
-        return startServiceDetailed(packageName, serviceClass, appRestartEnabled).ok
     }
 
     /**

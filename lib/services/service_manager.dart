@@ -112,7 +112,8 @@ class ServiceManager {
         final (quickOk, quickDetail) =
             await _tryBroadcastStartFallback(service, quick: true);
         if (quickOk) return (true, quickDetail);
-        final launched = await _shizuku.relaunchApp(service.packageName);
+        final launched = await _shizuku.relaunchApp(
+            service.packageName, service.displayLabel);
         if (launched) return (true, 'restart method: app launch');
       }
 

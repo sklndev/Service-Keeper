@@ -48,8 +48,9 @@ class KeeperFlutterActivity : FlutterActivity() {
                 }
                 "relaunchApp" -> {
                     val pkg = call.argument<String>("packageName").orEmpty()
+                    val label = call.argument<String>("label").orEmpty()
                     Thread {
-                        val launched = ShizukuExecutor.relaunchApp(pkg)
+                        val launched = ShizukuExecutor.relaunchApp(applicationContext, pkg, label)
                         runOnUiThread { result.success(launched) }
                     }.start()
                 }

@@ -60,10 +60,17 @@ class AppRelauncherTest {
     }
 
     @Test
+    fun announcesTheLaunchBeforeReturning() {
+        var screensWhenAnnounced = listOf<String>()
+        relauncher("a.b" to "a.b.Main").relaunch("x.y") { screensWhenAnnounced = screens() }
+        assertEquals(listOf("x.y/.Launcher"), screensWhenAnnounced)
+    }
+
+    @Test
     fun reportsARefusedLaunch() {
         refused = setOf("x.y/")
         val relauncher = relauncher(null)
-        assertFalse(relauncher.relaunch("x.y"))
+        assertFalse(relauncher.relaunch("x.y") { throw AssertionError("announced a refused launch") })
         assertFalse(relauncher.relaunch("x.y"))
     }
 }

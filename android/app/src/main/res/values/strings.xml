@@ -20,6 +20,7 @@
         <item quantity="one">Monitoring %d service</item>
         <item quantity="other">Monitoring %d services</item>
     </plurals>
+    <string name="relaunch_toast">Service Keeper is restarting %1$s and will switch back shortly.</string>
     <string name="import_into_new_app">Import into new Service Keeper</string>
     <string name="crash_title">Service Keeper crashed</string>
     <string name="crash_message">You can report this on GitHub or by email. GitHub issues are public and need an account. Check the log below for anything private first.</string>

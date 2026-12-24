@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **Message when an app is relaunched**: when Service Keeper opens an app to restart its service, a short message names the service and says it will switch back shortly.
+
 ### Fixed
 - **Left in another app after a relaunch**: after Service Keeper relaunches an app, it returns to the app you were using again, also when that is Service Keeper itself. If that is not possible, it goes to the home screen.
 - **Apps launched repeatedly**: an app with several stopped services is now launched once instead of once per service.
