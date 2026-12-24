@@ -1,0 +1,6 @@
+Service Keeper now asks before it opens apps to restart their services.
+
+- One 10-second countdown for all waiting apps, with Now, Postpone and Cancel
+- New setting: wait while music or a video is playing
+
+See CHANGELOG.md for full details.

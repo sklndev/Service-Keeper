@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.4] - 2026-12-24
 
 ### Added
 - **Countdown before apps are relaunched**: automatic relaunches now show one 10-second countdown for all waiting apps, with **Now**, **Postpone 15 min** and **Cancel**. Swiping it away postpones. There is no countdown while the phone is locked or when you restart a service yourself.
