@@ -595,6 +595,8 @@
   "relaunchIdleInfo": "Only after you''ve stopped tapping or scrolling.",
   "whenLocked": "When locked",
   "relaunchLockedInfo": "Only right after you unlock the phone.",
+  "relaunchWaitForMedia": "Wait while media is playing",
+  "relaunchWaitForMediaInfo": "Don''t relaunch apps while music or a video is playing. They are relaunched afterwards.",
   "banners": "Banners",
   "resetDismissedBanners": "Reset dismissed banners",
   "resetDismissedBannersInfo": "Shows all tips and info banners again throughout the app, as if it was just installed.",

@@ -746,17 +746,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       notes:
           'Automatic restart after failed health check (app restart fallback: ${service.appRestartEnabled ? 'on' : 'off'})',
     );
-    final (ok, detail) = await _manager.startService(service);
+    final (ok, detail) = await _manager.startService(service, automatic: true);
 
     if (!ok) {
       await _log(service, AuditEventType.restartFailed, AuditTrigger.automatic,
           notes: detail);
+      // A held relaunch is tried again natively, so skip the quick retry and the error.
+      final held = detail == ServiceManager.relaunchHeld;
       await _storage.updateService(service.copyWith(
         wasRunning: false,
-        lastChecked: _retryTime(service),
+        lastChecked: held ? DateTime.now() : _retryTime(service),
       ));
       await _loadServices();
-      if (mounted) {
+      if (mounted && !held) {
         final hint =
             service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

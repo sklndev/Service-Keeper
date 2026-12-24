@@ -38,6 +38,11 @@ class _FakeShizuku extends ShizukuService {
     relaunched.add(packageName);
     return true;
   }
+
+  @override
+  Future<RelaunchOutcome> relaunchAutomatically(
+          MonitoredService service) async =>
+      RelaunchOutcome.held;
 }
 
 MonitoredService _service() => MonitoredService.fromJson({
@@ -74,5 +79,14 @@ void main() {
     expect(shizuku.relaunched, [_pkg]);
     expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
         hasLength(2));
+  });
+
+  test('an automatic restart can be held back, a manual one cannot', () async {
+    final shizuku = _FakeShizuku(null);
+    final manager = ServiceManager(shizuku);
+    expect(await manager.startService(_service(), automatic: true),
+        (false, ServiceManager.relaunchHeld));
+    expect(shizuku.relaunched, isEmpty);
+    expect((await manager.startService(_service())).$1, isTrue);
   });
 }

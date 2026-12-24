@@ -115,7 +115,9 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         if (!ShizukuExecutor.isReady()) return Result.retry()
 
         val running = ShizukuExecutor.isServiceRunning(pkg, cls)
-        if (!running) {
+        if (running) {
+            RelaunchHolds.onServiceRan(applicationContext, pkg, cls)
+        } else {
             appendAuditEvent(
                 pkg,
                 cls,
@@ -133,14 +135,12 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                 "Worker restart attempt (app restart fallback: ${if (appRestartEnabled) "on" else "off"})"
             )
             val notifEnabled = notificationsEnabledFor(pkg, cls)
+            val service = PendingRelaunchQueue.Entry(pkg, cls, label, notifEnabled)
             val allowAppRestartNow = DeviceIdleChecker.isIdleFromPrefs(applicationContext)
             if (appRestartEnabled && !allowAppRestartNow) {
-                PendingRelaunchQueue.enqueue(
-                    applicationContext,
-                    PendingRelaunchQueue.Entry(pkg, cls, label, notifEnabled)
-                )
+                PendingRelaunchQueue.enqueue(applicationContext, service)
             }
-            val start = ShizukuExecutor.startServiceDetailed(applicationContext, pkg, cls, appRestartEnabled, allowAppRestartNow)
+            val start = ShizukuExecutor.startServiceDetailed(applicationContext, service, appRestartEnabled, allowAppRestartNow)
             if (start.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", start.detail)
                 if (notifEnabled) {

@@ -48,9 +48,22 @@ class KeeperFlutterActivity : FlutterActivity() {
                 }
                 "relaunchApp" -> {
                     val pkg = call.argument<String>("packageName").orEmpty()
+                    RelaunchHolds.clear(applicationContext, pkg)
                     Thread {
                         val launched = ShizukuExecutor.relaunchApp(applicationContext, pkg)
                         runOnUiThread { result.success(launched) }
+                    }.start()
+                }
+                "relaunchAutomatically" -> {
+                    val service = PendingRelaunchQueue.Entry(
+                        packageName = call.argument<String>("packageName").orEmpty(),
+                        serviceClass = call.argument<String>("serviceClass").orEmpty(),
+                        label = call.argument<String>("label").orEmpty(),
+                        notifEnabled = call.argument<Boolean>("notificationsEnabled") ?: true
+                    )
+                    Thread {
+                        val outcome = ShizukuExecutor.relaunchAutomatically(applicationContext, service)
+                        runOnUiThread { result.success(outcome.name) }
                     }.start()
                 }
                 "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))

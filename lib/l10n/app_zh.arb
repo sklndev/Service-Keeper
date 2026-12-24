@@ -222,6 +222,8 @@
   "relaunchIdleInfo": "仅在停止点击或滚动一段时间后执行。",
   "whenLocked": "锁屏时",
   "relaunchLockedInfo": "仅在手机解锁后立即执行。",
+  "relaunchWaitForMedia": "播放媒体时等待",
+  "relaunchWaitForMediaInfo": "播放音乐或视频时不重新启动应用，播放结束后再执行。",
   "banners": "提示横幅",
   "resetDismissedBanners": "重置已关闭的提示",
   "resetDismissedBannersInfo": "重新显示应用内所有提示和信息横幅，就像刚安装应用一样。",

@@ -20,6 +20,11 @@
         <item quantity="other">正在监控 %d 个服务</item>
     </plurals>
     <string name="relaunch_toast">服务守护正在重启 %1$s，稍后将返回之前的屏幕。</string>
+    <string name="relaunch_countdown_channel">应用重启倒计时</string>
+    <string name="relaunch_countdown_title">%2$d 秒后重启 %1$s</string>
+    <string name="relaunch_countdown_text">其服务已停止，%1$s 将短暂打开。</string>
+    <string name="relaunch_postpone">推迟 15 分钟</string>
+    <string name="relaunch_cancel">取消</string>
     <string name="import_into_new_app">导入新版服务守护</string>
     <string name="crash_title">服务守护已崩溃</string>
     <string name="crash_message">您可以通过 GitHub 或电子邮件报告此问题。GitHub issue 是公开的，并且需要账号。发送前请检查下方日志是否包含隐私信息。</string>

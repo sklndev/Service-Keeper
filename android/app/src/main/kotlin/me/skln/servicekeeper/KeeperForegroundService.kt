@@ -189,13 +189,18 @@ class KeeperForegroundService : Service() {
     }
 
     private fun drainPendingRelaunches() {
+        if (DeviceIdleChecker.isWaitingForMedia(applicationContext)) return
         val pending = PendingRelaunchQueue.drainAll(applicationContext)
         for (entry in pending) {
+            if (RelaunchHolds.of(applicationContext, entry.packageName) != null) {
+                PendingRelaunchQueue.enqueue(applicationContext, entry)
+                continue
+            }
             // A broadcast or the app itself may have recovered the service since it was queued.
             if (ShizukuExecutor.isServiceRunning(entry.packageName, entry.serviceClass)) continue
             appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_ATTEMPTED", "AUTOMATIC", "deferred relaunch, device now idle")
-            val appStarted = ShizukuExecutor.relaunchApp(applicationContext, entry.packageName)
-            if (appStarted) {
+            val relaunch = ShizukuExecutor.relaunchAutomatically(applicationContext, entry)
+            if (relaunch == Relaunch.LAUNCHED) {
                 appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_SUCCESS", "AUTOMATIC", "restart method: app launch (deferred)")
                 if (entry.notifEnabled) {
                     pendingServiceNotifs.add(getAppName(entry.packageName))
@@ -203,7 +208,7 @@ class KeeperForegroundService : Service() {
                     notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
                 }
             } else {
-                appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_FAILED", "AUTOMATIC", "deferred relaunch failed")
+                appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_FAILED", "AUTOMATIC", "deferred relaunch ${relaunch.heldBecause ?: "failed"}")
             }
         }
     }
@@ -486,7 +491,11 @@ class KeeperForegroundService : Service() {
 
     private fun handleLogLine(line: String) {
         when (val event = StopLogParser.parse(line)) {
-            is StopLogParser.Event.ServiceStopped -> triggerRestartForService(event.packageName, event.serviceClass)
+            is StopLogParser.Event.ServiceStopped -> {
+                // It ran until now, so an earlier "Cancel" no longer applies.
+                RelaunchHolds.onServiceRan(applicationContext, event.packageName, event.serviceClass)
+                triggerRestartForService(event.packageName, event.serviceClass)
+            }
             is StopLogParser.Event.ProcessDied -> triggerRestartForPackage(event.packageName)
             is StopLogParser.Event.ProcessKilled -> {
                 // Most kills are unrelated cached apps; skip them before scheduling anything.
@@ -553,33 +562,19 @@ class KeeperForegroundService : Service() {
             appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC", "logcat")
             appendAuditEvent(pkg, cls, label, "RESTART_ATTEMPTED", "AUTOMATIC", null)
 
+            val service = PendingRelaunchQueue.Entry(pkg, cls, label, notifEnabled)
             val allowAppRestartNow = DeviceIdleChecker.isIdleFromPrefs(applicationContext)
             if (appRestartEnabled && !allowAppRestartNow) {
-                PendingRelaunchQueue.enqueue(
-                    applicationContext,
-                    PendingRelaunchQueue.Entry(pkg, cls, label, notifEnabled)
-                )
+                PendingRelaunchQueue.enqueue(applicationContext, service)
             }
 
-            val result = ShizukuExecutor.startServiceDetailed(applicationContext, pkg, cls, appRestartEnabled, allowAppRestartNow)
+            val result = ShizukuExecutor.startServiceDetailed(applicationContext, service, appRestartEnabled, allowAppRestartNow)
             if (result.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", result.detail)
                 if (notifEnabled) {
                     pendingServiceNotifs.add(getAppName(pkg))
                     notifDebounceHandler.removeCallbacks(flushServiceNotifs)
                     notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
-                }
-            } else if (appRestartEnabled && allowAppRestartNow) {
-                val appStarted = ShizukuExecutor.relaunchApp(applicationContext, pkg)
-                if (appStarted) {
-                    appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", "app restarted")
-                    if (notifEnabled) {
-                        pendingServiceNotifs.add(getAppName(pkg))
-                        notifDebounceHandler.removeCallbacks(flushServiceNotifs)
-                        notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
-                    }
-                } else {
-                    appendAuditEvent(pkg, cls, label, "RESTART_FAILED", "AUTOMATIC", "service start failed; app restart also failed")
                 }
             } else {
                 appendAuditEvent(pkg, cls, label, "RESTART_FAILED", "AUTOMATIC", result.detail)

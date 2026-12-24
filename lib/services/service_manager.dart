@@ -3,6 +3,9 @@ import 'shizuku_service.dart';
 import 'app_info_service.dart';
 
 class ServiceManager {
+  static const relaunchHeld =
+      'app relaunch held: postponed, cancelled or media is playing';
+
   final ShizukuService _shizuku;
   final _appInfo = AppInfoService();
   final Map<String, List<String>> _broadcastStartActionCache = {};
@@ -89,7 +92,9 @@ class ServiceManager {
   /// Start (or restart) a service. Returns (success, detail).
   /// When detail == 'restart method: app launch', the caller must NOT verify via
   /// isServiceRunning — JobIntentService runs via job scheduler and won't appear in dumpsys.
-  Future<(bool, String?)> startService(MonitoredService service) async {
+  /// With [automatic], the user can hold back an app launch: detail == [relaunchHeld].
+  Future<(bool, String?)> startService(MonitoredService service,
+      {bool automatic = false}) async {
     final result = await _shizuku.exec(
       'am start-foreground-service -n ${service.fullServiceName}',
     );
@@ -108,18 +113,27 @@ class ServiceManager {
       // (triggered from home_screen.dart), so the idle-relaunch gate that guards the
       // automatic background paths doesn't apply here - the user is already looking
       // at the app and asked for this restart directly.
+      var held = false;
       if (service.appRestartEnabled) {
         final (quickOk, quickDetail) =
             await _tryBroadcastStartFallback(service, quick: true);
         if (quickOk) return (true, quickDetail);
-        final launched = await _shizuku.relaunchApp(service.packageName);
-        if (launched) return (true, 'restart method: app launch');
+        final relaunch = automatic
+            ? await _shizuku.relaunchAutomatically(service)
+            : await _shizuku.relaunchApp(service.packageName)
+                ? RelaunchOutcome.launched
+                : RelaunchOutcome.failed;
+        if (relaunch == RelaunchOutcome.launched) {
+          return (true, 'restart method: app launch');
+        }
+        held = relaunch == RelaunchOutcome.held;
       }
 
       // Broadcast fallback: for apps that expose exported receivers that start services.
       final (broadcastOk, broadcastReason) =
           await _tryBroadcastStartFallback(service, quick: false);
       if (broadcastOk) return (true, broadcastReason);
+      if (held) return (false, relaunchHeld);
 
       final reason = fallback == null
           ? (result != null ? _amError(result) : 'Shizuku returned null')

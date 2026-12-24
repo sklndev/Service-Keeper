@@ -183,6 +183,18 @@ class StorageService {
     await prefs.setInt(_relaunchInactivitySecondsKey, seconds);
   }
 
+  static const _relaunchWaitForMediaKey = 'relaunch_wait_for_media';
+
+  Future<bool> getRelaunchWaitForMedia() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_relaunchWaitForMediaKey) ?? false;
+  }
+
+  Future<void> setRelaunchWaitForMedia(bool wait) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_relaunchWaitForMediaKey, wait);
+  }
+
   // ── Bulk-save for backup/restore ──────────────────────────────────────────
 
   Future<void> saveA11yMonitoredKeys(Set<String> keys) async {

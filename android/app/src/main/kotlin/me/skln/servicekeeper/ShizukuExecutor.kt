@@ -68,11 +68,12 @@ object ShizukuExecutor {
 
     fun startServiceDetailed(
         context: Context,
-        packageName: String,
-        serviceClass: String,
+        service: PendingRelaunchQueue.Entry,
         appRestartEnabled: Boolean = false,
         allowAppRestartNow: Boolean = true
     ): StartResult {
+        val packageName = service.packageName
+        val serviceClass = service.serviceClass
         val component = "$packageName/$serviceClass"
         val result = exec("am start-foreground-service -n $component")
         if (result == null || result.contains("Error", ignoreCase = true)) {
@@ -82,20 +83,21 @@ object ShizukuExecutor {
                 return StartResult(true, "restart method: direct startservice")
             }
 
-            var appRestartSkipped = false
+            var noRelaunch: String? = null
             if (appRestartEnabled) {
                 if (allowAppRestartNow) {
                     val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
                     if (quick.ok) return quick
-                    val launched = relaunchApp(context, packageName)
+                    val relaunch = relaunchAutomatically(context, service)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
                     // even when service visibility in dumpsys is delayed.
-                    if (launched) {
+                    if (relaunch == Relaunch.LAUNCHED) {
                         return StartResult(true, "restart method: app launch")
                     }
+                    noRelaunch = relaunch.heldBecause?.let { "app relaunch held: $it" } ?: "app relaunch failed"
                 } else {
-                    appRestartSkipped = true
+                    noRelaunch = "app relaunch skipped: device in active use or playing media"
                 }
             }
 
@@ -112,7 +114,7 @@ object ShizukuExecutor {
                 parseAmError(fallback) ?: fallback.trim()
             }
             val parts = listOfNotNull(
-                "app relaunch skipped: device in active use".takeIf { appRestartSkipped },
+                noRelaunch,
                 broadcast.detail?.takeIf { it.isNotBlank() }?.let { "broadcast fallback failed: $it" },
                 a11y.detail?.takeIf { it.isNotBlank() }
             )
@@ -148,6 +150,27 @@ object ShizukuExecutor {
                 Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             }
         }
+
+    private val automaticRelaunch = Any()
+
+    /**
+     * Relaunches the app unless the user stops the countdown or media is playing. If it is held
+     * back, [service] is queued to try again later. Blocking, one countdown at a time.
+     */
+    internal fun relaunchAutomatically(context: Context, service: PendingRelaunchQueue.Entry): Relaunch {
+        val pkg = service.packageName
+        fun media() = Relaunch.MEDIA.takeIf { DeviceIdleChecker.isWaitingForMedia(context) }
+        val outcome = synchronized(automaticRelaunch) {
+            if (relauncher.launchedRecently(pkg)) Relaunch.LAUNCHED
+            else RelaunchHolds.of(context, pkg)
+                ?: media()
+                ?: RelaunchCountdown.ask(context, pkg, service.serviceClass)
+                ?: media()
+                ?: if (relaunchApp(context, pkg)) Relaunch.LAUNCHED else Relaunch.FAILED
+        }
+        if (outcome.heldBecause != null) PendingRelaunchQueue.enqueue(context, service)
+        return outcome
+    }
 
     private fun tryAccessibilityToggle(packageName: String, serviceClass: String): StartResult {
         val current = exec("settings get secure enabled_accessibility_services")?.trim()

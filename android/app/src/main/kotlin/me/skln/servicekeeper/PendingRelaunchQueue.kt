@@ -14,12 +14,16 @@ object PendingRelaunchQueue {
     private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val QUEUE_KEY = "flutter.pending_locked_relaunches"
 
+    /** Whether an app is waiting that the user has not postponed or cancelled. */
     @Synchronized
     fun hasPending(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(QUEUE_KEY, null) ?: return false
         return try {
-            JSONArray(raw).length() > 0
+            val arr = JSONArray(raw)
+            (0 until arr.length()).any {
+                RelaunchHolds.of(context, arr.getJSONObject(it).getString("packageName")) == null
+            }
         } catch (_: Exception) {
             false
         }
