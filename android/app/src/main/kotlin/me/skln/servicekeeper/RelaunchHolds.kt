@@ -2,18 +2,12 @@ package me.skln.servicekeeper
 
 import android.content.Context
 
-/** What became of an automatic app relaunch. A [heldBecause] outcome is queued for later. */
-internal enum class Relaunch(val heldBecause: String? = null) {
-    LAUNCHED,
-    FAILED,
-    POSTPONED("postponed by you"),
-    CANCELLED("cancelled by you"),
-    MEDIA("media is playing"),
-}
+/** The user's answer to the relaunch countdown. */
+internal enum class RelaunchAnswer { NOW, POSTPONED, CANCELLED }
 
 /**
  * Apps the user does not want relaunched right now. A postponed app is free again after
- * [POSTPONE_MS], a cancelled one once the service that asked for it runs again, the user
+ * [POSTPONE_MS], a cancelled one once one of its stopped services runs again, the user
  * restarts it, or the phone reboots. Stored, because the system often kills this process.
  */
 internal object RelaunchHolds {
@@ -23,27 +17,24 @@ internal object RelaunchHolds {
     private fun prefs(context: Context) =
         context.getSharedPreferences("relaunch_holds", Context.MODE_PRIVATE)
 
-    fun hold(context: Context, pkg: String, cls: String, choice: Relaunch) {
-        val until = if (choice == Relaunch.CANCELLED) CANCELLED_UNTIL
+    fun hold(context: Context, pkg: String, classes: List<String>, answer: RelaunchAnswer) {
+        val until = if (answer == RelaunchAnswer.CANCELLED) CANCELLED_UNTIL
                     else System.currentTimeMillis() + POSTPONE_MS
-        prefs(context).edit().putString(pkg, "$until $cls").apply()
+        prefs(context).edit().putString(pkg, "$until ${classes.joinToString(" ")}").apply()
     }
 
-    fun of(context: Context, pkg: String): Relaunch? =
-        parse(prefs(context).getString(pkg, null), System.currentTimeMillis())
+    fun isHeld(context: Context, pkg: String): Boolean =
+        isActive(prefs(context).getString(pkg, null), System.currentTimeMillis())
 
-    internal fun parse(value: String?, now: Long): Relaunch? {
-        val until = value?.substringBefore(' ')?.toLongOrNull() ?: return null
-        return when {
-            until == CANCELLED_UNTIL -> Relaunch.CANCELLED
-            // The upper limit ends the hold if the clock was set back.
-            until - now in 1..POSTPONE_MS -> Relaunch.POSTPONED
-            else -> null
-        }
+    internal fun isActive(value: String?, now: Long): Boolean {
+        val until = value?.substringBefore(' ')?.toLongOrNull() ?: return false
+        // The upper limit ends a postponement if the clock was set back.
+        return until == CANCELLED_UNTIL || until - now in 1..POSTPONE_MS
     }
 
     fun onServiceRan(context: Context, pkg: String, cls: String) {
-        if (prefs(context).getString(pkg, null)?.substringAfter(' ') == cls) clear(context, pkg)
+        val classes = prefs(context).getString(pkg, null)?.split(' ')?.drop(1) ?: return
+        if (cls in classes) clear(context, pkg)
     }
 
     fun clear(context: Context, pkg: String) = prefs(context).edit().remove(pkg).apply()

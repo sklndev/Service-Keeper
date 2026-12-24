@@ -5,29 +5,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Holds app-relaunch attempts that were deferred because the device wasn't
- * idle (per the current relaunch-idle mode) at detection time. Drained by
- * KeeperForegroundService's periodic poll once idle, or immediately on
- * ACTION_USER_PRESENT for the "locked" mode.
+ * Services that can only be recovered by relaunching their app. KeeperForegroundService
+ * relaunches those apps together, after one countdown, once the device is idle (per the
+ * current relaunch-idle mode), or right after the unlock for the "locked" mode.
  */
 object PendingRelaunchQueue {
     private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val QUEUE_KEY = "flutter.pending_locked_relaunches"
 
-    /** Whether an app is waiting that the user has not postponed or cancelled. */
+    /** Everything waiting, except apps the user postponed or cancelled. */
     @Synchronized
-    fun hasPending(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(QUEUE_KEY, null) ?: return false
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).any {
-                RelaunchHolds.of(context, arr.getJSONObject(it).getString("packageName")) == null
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+    fun waiting(context: Context): List<Entry> =
+        readAll(context).filterNot { RelaunchHolds.isHeld(context, it.packageName) }
+
+    @Synchronized
+    fun remove(context: Context, entries: Collection<Entry>) =
+        writeAll(context, readAll(context) - entries.toSet())
 
     data class Entry(
         val packageName: String,
@@ -38,35 +31,30 @@ object PendingRelaunchQueue {
 
     @Synchronized
     fun enqueue(context: Context, entry: Entry) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val arr = try {
-            JSONArray(prefs.getString(QUEUE_KEY, "[]"))
-        } catch (_: Exception) {
-            JSONArray()
-        }
         // Avoid piling up duplicate entries for the same service.
-        for (i in 0 until arr.length()) {
-            val obj = arr.getJSONObject(i)
-            if (obj.optString("packageName") == entry.packageName &&
-                obj.optString("serviceClass") == entry.serviceClass
-            ) {
-                return
-            }
+        val others = readAll(context).filterNot {
+            it.packageName == entry.packageName && it.serviceClass == entry.serviceClass
         }
-        arr.put(JSONObject().apply {
-            put("packageName", entry.packageName)
-            put("serviceClass", entry.serviceClass)
-            put("label", entry.label)
-            put("notifEnabled", entry.notifEnabled)
-        })
-        prefs.edit().putString(QUEUE_KEY, arr.toString()).apply()
+        writeAll(context, others + entry)
     }
 
-    @Synchronized
-    fun drainAll(context: Context): List<Entry> {
+    private fun writeAll(context: Context, entries: List<Entry>) {
+        val arr = JSONArray()
+        for (entry in entries) {
+            arr.put(JSONObject().apply {
+                put("packageName", entry.packageName)
+                put("serviceClass", entry.serviceClass)
+                put("label", entry.label)
+                put("notifEnabled", entry.notifEnabled)
+            })
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(QUEUE_KEY, arr.toString()).apply()
+    }
+
+    private fun readAll(context: Context): List<Entry> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(QUEUE_KEY, null) ?: return emptyList()
-        prefs.edit().remove(QUEUE_KEY).apply()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->

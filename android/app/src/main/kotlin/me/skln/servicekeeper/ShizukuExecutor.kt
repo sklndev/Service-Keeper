@@ -69,8 +69,7 @@ object ShizukuExecutor {
     fun startServiceDetailed(
         context: Context,
         service: PendingRelaunchQueue.Entry,
-        appRestartEnabled: Boolean = false,
-        allowAppRestartNow: Boolean = true
+        appRestartEnabled: Boolean = false
     ): StartResult {
         val packageName = service.packageName
         val serviceClass = service.serviceClass
@@ -83,30 +82,15 @@ object ShizukuExecutor {
                 return StartResult(true, "restart method: direct startservice")
             }
 
-            var noRelaunch: String? = null
-            if (appRestartEnabled) {
-                if (allowAppRestartNow) {
-                    val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
-                    if (quick.ok) return quick
-                    val relaunch = relaunchAutomatically(context, service)
-                    // Keep behavior consistent with manual restart path in Dart.
-                    // App launch fallback is considered a successful recovery trigger
-                    // even when service visibility in dumpsys is delayed.
-                    if (relaunch == Relaunch.LAUNCHED) {
-                        return StartResult(true, "restart method: app launch")
-                    }
-                    noRelaunch = relaunch.heldBecause?.let { "app relaunch held: $it" } ?: "app relaunch failed"
-                } else {
-                    noRelaunch = "app relaunch skipped: device in active use or playing media"
-                }
-            }
-
-            val broadcast = tryBroadcastStartFallback(packageName, serviceClass, quick = false)
+            // Only the likeliest broadcasts when a relaunch can follow, the full loop can take 20+ s.
+            val broadcast = tryBroadcastStartFallback(packageName, serviceClass, quick = appRestartEnabled)
             if (broadcast.ok) return broadcast
 
             // Accessibility services cannot be started via am, toggle the settings key instead.
             val a11y = tryAccessibilityToggle(packageName, serviceClass)
             if (a11y.ok) return a11y
+
+            if (appRestartEnabled) PendingRelaunchQueue.enqueue(context, service)
 
             val reason = if (fallback == null) {
                 parseAmError(result) ?: "Shizuku returned null"
@@ -114,7 +98,7 @@ object ShizukuExecutor {
                 parseAmError(fallback) ?: fallback.trim()
             }
             val parts = listOfNotNull(
-                noRelaunch,
+                "app relaunch queued".takeIf { appRestartEnabled },
                 broadcast.detail?.takeIf { it.isNotBlank() }?.let { "broadcast fallback failed: $it" },
                 a11y.detail?.takeIf { it.isNotBlank() }
             )
@@ -141,36 +125,18 @@ object ShizukuExecutor {
     private val relauncher =
         AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
+    private var toast: Toast? = null // main thread only
+
     /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
     fun relaunchApp(context: Context, packageName: String): Boolean =
         relauncher.relaunch(packageName) {
             // Android 12+ cuts toasts off after two lines, so keep this text short.
             val text = context.appString(R.string.relaunch_toast, context.getAppName(packageName))
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                toast?.cancel() // or the messages of several apps would lag behind
+                toast = Toast.makeText(context, text, Toast.LENGTH_LONG).apply { show() }
             }
         }
-
-    private val automaticRelaunch = Any()
-
-    /**
-     * Relaunches the app unless the user stops the countdown or media is playing. If it is held
-     * back, [service] is queued to try again later. Blocking, one countdown at a time.
-     */
-    internal fun relaunchAutomatically(context: Context, service: PendingRelaunchQueue.Entry): Relaunch {
-        val pkg = service.packageName
-        fun media() = Relaunch.MEDIA.takeIf { DeviceIdleChecker.isWaitingForMedia(context) }
-        val outcome = synchronized(automaticRelaunch) {
-            if (relauncher.launchedRecently(pkg)) Relaunch.LAUNCHED
-            else RelaunchHolds.of(context, pkg)
-                ?: media()
-                ?: RelaunchCountdown.ask(context, pkg, service.serviceClass)
-                ?: media()
-                ?: if (relaunchApp(context, pkg)) Relaunch.LAUNCHED else Relaunch.FAILED
-        }
-        if (outcome.heldBecause != null) PendingRelaunchQueue.enqueue(context, service)
-        return outcome
-    }
 
     private fun tryAccessibilityToggle(packageName: String, serviceClass: String): StartResult {
         val current = exec("settings get secure enabled_accessibility_services")?.trim()

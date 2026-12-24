@@ -2,9 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:shizuku_api/shizuku_api.dart';
 import '../models/monitored_service.dart';
 
-/// What became of an automatic relaunch. A held one is queued and tried later.
-enum RelaunchOutcome { launched, failed, held }
-
 enum ShizukuStatus {
   notInstalled,
   notRunning,
@@ -64,24 +61,13 @@ class ShizukuService {
     }
   }
 
-  /// Like [relaunchApp], but the user can stop it during a countdown first.
-  Future<RelaunchOutcome> relaunchAutomatically(
-      MonitoredService service) async {
-    try {
-      final outcome =
-          await _channel.invokeMethod<String>('relaunchAutomatically', {
+  /// Has the background service relaunch the app when the user is not busy, after a
+  /// countdown they can stop.
+  Future<void> queueRelaunch(MonitoredService service) =>
+      _channel.invokeMethod<void>('queueRelaunch', {
         'packageName': service.packageName,
         'serviceClass': service.serviceClass,
         'label': service.displayLabel,
         'notificationsEnabled': service.notificationsEnabled,
       });
-      return switch (outcome) {
-        'LAUNCHED' => RelaunchOutcome.launched,
-        'POSTPONED' || 'CANCELLED' || 'MEDIA' => RelaunchOutcome.held,
-        _ => RelaunchOutcome.failed,
-      };
-    } on PlatformException {
-      return RelaunchOutcome.failed;
-    }
-  }
 }

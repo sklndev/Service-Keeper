@@ -751,14 +751,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!ok) {
       await _log(service, AuditEventType.restartFailed, AuditTrigger.automatic,
           notes: detail);
-      // A held relaunch is tried again natively, so skip the quick retry and the error.
-      final held = detail == ServiceManager.relaunchHeld;
+      // The background service takes over, so skip the quick retry and the error.
+      final queued = detail == ServiceManager.relaunchQueued;
       await _storage.updateService(service.copyWith(
         wasRunning: false,
-        lastChecked: held ? DateTime.now() : _retryTime(service),
+        lastChecked: queued ? DateTime.now() : _retryTime(service),
       ));
       await _loadServices();
-      if (mounted && !held) {
+      if (mounted && !queued) {
         final hint =
             service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

@@ -13,14 +13,10 @@ internal class AppRelauncher(
 ) {
     private val launchedAt = mutableMapOf<String, Long>()
 
-    /** One launch covers all services of an app that are found stopped around the same time. */
-    @Synchronized
-    fun launchedRecently(packageName: String): Boolean =
-        launchedAt[packageName]?.let { now() - it < SAME_LAUNCH_MS } == true
-
     @Synchronized
     fun relaunch(packageName: String, onLaunched: () -> Unit = {}): Boolean {
-        if (launchedRecently(packageName)) return true
+        // One launch covers all services of an app that are found stopped around the same time.
+        launchedAt[packageName]?.let { if (now() - it < SAME_LAUNCH_MS) return true }
 
         val previous = foreground()
         val target = launcherOf(packageName) ?: return false

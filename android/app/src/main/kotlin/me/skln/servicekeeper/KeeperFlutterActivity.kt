@@ -54,17 +54,15 @@ class KeeperFlutterActivity : FlutterActivity() {
                         runOnUiThread { result.success(launched) }
                     }.start()
                 }
-                "relaunchAutomatically" -> {
+                "queueRelaunch" -> {
                     val service = PendingRelaunchQueue.Entry(
                         packageName = call.argument<String>("packageName").orEmpty(),
                         serviceClass = call.argument<String>("serviceClass").orEmpty(),
                         label = call.argument<String>("label").orEmpty(),
                         notifEnabled = call.argument<Boolean>("notificationsEnabled") ?: true
                     )
-                    Thread {
-                        val outcome = ShizukuExecutor.relaunchAutomatically(applicationContext, service)
-                        runOnUiThread { result.success(outcome.name) }
-                    }.start()
+                    PendingRelaunchQueue.enqueue(applicationContext, service)
+                    result.success(null)
                 }
                 "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))
                 "importLabel" -> result.success(getString(R.string.import_into_new_app))

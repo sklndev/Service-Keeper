@@ -15,6 +15,7 @@ class _FakeShizuku extends ShizukuService {
   final String? _startAction;
   final commands = <String>[];
   final relaunched = <String>[];
+  final queued = <String>[];
   bool running = false;
 
   @override
@@ -40,9 +41,9 @@ class _FakeShizuku extends ShizukuService {
   }
 
   @override
-  Future<RelaunchOutcome> relaunchAutomatically(
-          MonitoredService service) async =>
-      RelaunchOutcome.held;
+  Future<void> queueRelaunch(MonitoredService service) async {
+    queued.add(service.packageName);
+  }
 }
 
 MonitoredService _service() => MonitoredService.fromJson({
@@ -81,12 +82,14 @@ void main() {
         hasLength(2));
   });
 
-  test('an automatic restart can be held back, a manual one cannot', () async {
+  test('an automatic restart queues the app launch, a manual one does not', () async {
     final shizuku = _FakeShizuku(null);
     final manager = ServiceManager(shizuku);
     expect(await manager.startService(_service(), automatic: true),
-        (false, ServiceManager.relaunchHeld));
+        (false, ServiceManager.relaunchQueued));
     expect(shizuku.relaunched, isEmpty);
+    expect(shizuku.queued, [_pkg]);
     expect((await manager.startService(_service())).$1, isTrue);
+    expect(shizuku.queued, hasLength(1));
   });
 }

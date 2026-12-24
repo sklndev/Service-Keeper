@@ -1,7 +1,7 @@
 package me.skln.servicekeeper
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelaunchHoldsTest {
@@ -11,24 +11,24 @@ class RelaunchHoldsTest {
     @Test
     fun postponedAppIsFreeAgainAfterFifteenMinutes() {
         val value = "${now + quarter} a.b.Service"
-        assertEquals(Relaunch.POSTPONED, RelaunchHolds.parse(value, now))
-        assertEquals(Relaunch.POSTPONED, RelaunchHolds.parse(value, now + quarter - 1))
-        assertNull(RelaunchHolds.parse(value, now + quarter))
+        assertTrue(RelaunchHolds.isActive(value, now))
+        assertTrue(RelaunchHolds.isActive(value, now + quarter - 1))
+        assertFalse(RelaunchHolds.isActive(value, now + quarter))
     }
 
     @Test
     fun settingTheClockBackDoesNotExtendAPostponement() {
-        assertNull(RelaunchHolds.parse("${now + quarter} a.b.Service", now - 1))
+        assertFalse(RelaunchHolds.isActive("${now + quarter} a.b.Service", now - 1))
     }
 
     @Test
     fun cancelledAppStaysHeld() {
-        assertEquals(Relaunch.CANCELLED, RelaunchHolds.parse("${Long.MAX_VALUE} a.b.Service", now))
+        assertTrue(RelaunchHolds.isActive("${Long.MAX_VALUE} a.b.Service", now))
     }
 
     @Test
     fun missingOrBrokenValuesHoldNothing() {
-        assertNull(RelaunchHolds.parse(null, now))
-        assertNull(RelaunchHolds.parse("x", now))
+        assertFalse(RelaunchHolds.isActive(null, now))
+        assertFalse(RelaunchHolds.isActive("x", now))
     }
 }
