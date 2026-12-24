@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:shizuku_api/shizuku_api.dart';
+import '../models/monitored_service.dart';
 
 enum ShizukuStatus {
   notInstalled,
@@ -59,4 +60,14 @@ class ShizukuService {
       return false;
     }
   }
+
+  /// Has the background service relaunch the app when the user is not busy, after a
+  /// countdown they can stop.
+  Future<void> queueRelaunch(MonitoredService service) =>
+      _channel.invokeMethod<void>('queueRelaunch', {
+        'packageName': service.packageName,
+        'serviceClass': service.serviceClass,
+        'label': service.displayLabel,
+        'notificationsEnabled': service.notificationsEnabled,
+      });
 }

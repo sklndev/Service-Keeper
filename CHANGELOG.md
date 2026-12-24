@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+- **Countdown before apps are relaunched**: automatic relaunches now show one 10-second countdown for all waiting apps, with **Now**, **Postpone 15 min** and **Cancel**. Swiping it away postpones. There is no countdown while the phone is locked or when you restart a service yourself.
+- **Wait while media is playing**: a new setting under App relaunch holds back automatic relaunches while music or a video is playing.
+
 ### Changed
+- **Automatic checks inside the app** now also follow the App relaunch setting, instead of relaunching apps straight away.
 - **Relaunch message**: it now names the app being restarted, such as KinScreen, instead of its internal service.
 
 ## [1.1.3] - 2026-12-24

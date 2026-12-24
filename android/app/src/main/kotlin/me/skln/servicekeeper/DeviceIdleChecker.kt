@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 
 /**
  * Decides whether the device is "idle" enough to relaunch an app without
@@ -32,10 +33,17 @@ object DeviceIdleChecker {
 
     /** Reads the user's configured mode/threshold from prefs and evaluates isIdle() with them. */
     fun isIdleFromPrefs(context: Context): Boolean {
+        if (isWaitingForMedia(context)) return false
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val inactivitySeconds = prefs.getLong("flutter.relaunch_inactivity_seconds", 60L).toInt()
         return isIdle(context, getConfiguredMode(context), inactivitySeconds)
     }
+
+    /** True while music or video plays, if the user chose not to relaunch apps then. */
+    fun isWaitingForMedia(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("flutter.relaunch_wait_for_media", false) &&
+            context.getSystemService(AudioManager::class.java).isMusicActive
 
     fun isIdle(context: Context, mode: String, inactivitySeconds: Int): Boolean {
         return when (mode) {

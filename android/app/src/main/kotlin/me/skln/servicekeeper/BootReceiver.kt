@@ -10,6 +10,7 @@ class BootReceiver : BroadcastReceiver() {
             intent.action == "android.intent.action.QUICKBOOT_POWERON" ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
+            if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) RelaunchHolds.clearAll(context)
             MonitorWorker.scheduleAllFromPrefs(context)
             KeeperForegroundService.start(context)
         }

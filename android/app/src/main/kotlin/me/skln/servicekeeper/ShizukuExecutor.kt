@@ -68,11 +68,11 @@ object ShizukuExecutor {
 
     fun startServiceDetailed(
         context: Context,
-        packageName: String,
-        serviceClass: String,
-        appRestartEnabled: Boolean = false,
-        allowAppRestartNow: Boolean = true
+        service: PendingRelaunchQueue.Entry,
+        appRestartEnabled: Boolean = false
     ): StartResult {
+        val packageName = service.packageName
+        val serviceClass = service.serviceClass
         val component = "$packageName/$serviceClass"
         val result = exec("am start-foreground-service -n $component")
         if (result == null || result.contains("Error", ignoreCase = true)) {
@@ -82,29 +82,15 @@ object ShizukuExecutor {
                 return StartResult(true, "restart method: direct startservice")
             }
 
-            var appRestartSkipped = false
-            if (appRestartEnabled) {
-                if (allowAppRestartNow) {
-                    val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
-                    if (quick.ok) return quick
-                    val launched = relaunchApp(context, packageName)
-                    // Keep behavior consistent with manual restart path in Dart.
-                    // App launch fallback is considered a successful recovery trigger
-                    // even when service visibility in dumpsys is delayed.
-                    if (launched) {
-                        return StartResult(true, "restart method: app launch")
-                    }
-                } else {
-                    appRestartSkipped = true
-                }
-            }
-
-            val broadcast = tryBroadcastStartFallback(packageName, serviceClass, quick = false)
+            // Only the likeliest broadcasts when a relaunch can follow, the full loop can take 20+ s.
+            val broadcast = tryBroadcastStartFallback(packageName, serviceClass, quick = appRestartEnabled)
             if (broadcast.ok) return broadcast
 
             // Accessibility services cannot be started via am, toggle the settings key instead.
             val a11y = tryAccessibilityToggle(packageName, serviceClass)
             if (a11y.ok) return a11y
+
+            if (appRestartEnabled) PendingRelaunchQueue.enqueue(context, service)
 
             val reason = if (fallback == null) {
                 parseAmError(result) ?: "Shizuku returned null"
@@ -112,7 +98,7 @@ object ShizukuExecutor {
                 parseAmError(fallback) ?: fallback.trim()
             }
             val parts = listOfNotNull(
-                "app relaunch skipped: device in active use".takeIf { appRestartSkipped },
+                "app relaunch queued".takeIf { appRestartEnabled },
                 broadcast.detail?.takeIf { it.isNotBlank() }?.let { "broadcast fallback failed: $it" },
                 a11y.detail?.takeIf { it.isNotBlank() }
             )
@@ -139,13 +125,16 @@ object ShizukuExecutor {
     private val relauncher =
         AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
+    private var toast: Toast? = null // main thread only
+
     /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
     fun relaunchApp(context: Context, packageName: String): Boolean =
         relauncher.relaunch(packageName) {
             // Android 12+ cuts toasts off after two lines, so keep this text short.
             val text = context.appString(R.string.relaunch_toast, context.getAppName(packageName))
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                toast?.cancel() // or the messages of several apps would lag behind
+                toast = Toast.makeText(context, text, Toast.LENGTH_LONG).apply { show() }
             }
         }
 

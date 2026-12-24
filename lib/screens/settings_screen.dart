@@ -20,6 +20,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _defaultInterval = 15;
   String _relaunchIdleMode = 'inactivity';
   int _relaunchInactivitySeconds = 60;
+  bool _relaunchWaitForMedia = false;
 
   List<({String label, int minutes})> get _intervalPresets => [
         (label: context.l10n.duration5Minutes, minutes: 5),
@@ -50,6 +51,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final relaunchIdleMode = await _storage.getRelaunchIdleMode();
     final relaunchInactivitySeconds =
         await _storage.getRelaunchInactivitySeconds();
+    final relaunchWaitForMedia = await _storage.getRelaunchWaitForMedia();
     if (!mounted) return;
     setState(() {
       _useAppColors = prefs.getBool('use_app_colors') ?? false;
@@ -57,6 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _defaultInterval = prefs.getInt('default_check_interval') ?? 15;
       _relaunchIdleMode = relaunchIdleMode;
       _relaunchInactivitySeconds = relaunchInactivitySeconds;
+      _relaunchWaitForMedia = relaunchWaitForMedia;
     });
   }
 
@@ -152,6 +155,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _setRelaunchInactivitySeconds(int seconds) async {
     await _storage.setRelaunchInactivitySeconds(seconds);
     setState(() => _relaunchInactivitySeconds = seconds);
+  }
+
+  Future<void> _setRelaunchWaitForMedia(bool wait) async {
+    await _storage.setRelaunchWaitForMedia(wait);
+    setState(() => _relaunchWaitForMedia = wait);
   }
 
   @override
@@ -407,6 +415,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: 'locked',
             groupValue: _relaunchIdleMode,
             onChanged: (v) => _setRelaunchIdleMode(v!),
+          ),
+          SwitchListTile(
+            title: Text(context.l10n.relaunchWaitForMedia),
+            subtitle: Text(context.l10n.relaunchWaitForMediaInfo),
+            value: _relaunchWaitForMedia,
+            onChanged: _setRelaunchWaitForMedia,
           ),
           const Divider(height: 1),
           _sectionHeader(context, context.l10n.banners),

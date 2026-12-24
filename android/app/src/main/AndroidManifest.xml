@@ -108,6 +108,11 @@
                 android:resource="@xml/file_provider_paths" />
         </provider>
 
+        <!-- Postpone and Cancel buttons of the relaunch countdown -->
+        <receiver
+            android:name=".RelaunchAnswerReceiver"
+            android:exported="false" />
+
         <!-- Starts monitoring again after a reboot or an app update -->
         <receiver
             android:name=".BootReceiver"
