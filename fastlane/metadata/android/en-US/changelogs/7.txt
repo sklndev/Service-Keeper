@@ -1,0 +1,6 @@
+Service Keeper now starts again by itself after an update.
+
+- If another app closes Service Keeper, it tells you which one the next time you open it
+- History no longer shows yesterday's events as "Today"
+
+See CHANGELOG.md for full details.

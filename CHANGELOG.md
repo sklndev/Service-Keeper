@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.2] - 2026-12-24
 
 ### Added
 - **Warning when another app closes Service Keeper**: the next time you open it, it names the app that force-stopped it, so you can exclude Service Keeper there. If Android no longer knows which app it was, it says so.
