@@ -140,7 +140,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                     PendingRelaunchQueue.Entry(pkg, cls, label, notifEnabled)
                 )
             }
-            val start = ShizukuExecutor.startServiceDetailed(pkg, cls, appRestartEnabled, allowAppRestartNow)
+            val start = ShizukuExecutor.startServiceDetailed(applicationContext, pkg, cls, label, appRestartEnabled, allowAppRestartNow)
             if (start.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", start.detail)
                 if (notifEnabled) {

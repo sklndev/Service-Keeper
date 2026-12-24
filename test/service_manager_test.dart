@@ -14,6 +14,7 @@ class _FakeShizuku extends ShizukuService {
   _FakeShizuku(this._startAction);
   final String? _startAction;
   final commands = <String>[];
+  final relaunched = <String>[];
   bool running = false;
 
   @override
@@ -29,10 +30,13 @@ class _FakeShizuku extends ShizukuService {
     if (command.startsWith('dumpsys activity services')) {
       return running ? _live : _dead;
     }
-    if (command.startsWith('cmd package resolve-activity')) {
-      return '$_pkg/.MainActivity';
-    }
     return '';
+  }
+
+  @override
+  Future<bool> relaunchApp(String packageName, String label) async {
+    relaunched.add('$packageName $label');
+    return true;
   }
 }
 
@@ -59,7 +63,7 @@ void main() {
     final (ok, detail) = await ServiceManager(shizuku).startService(_service());
     expect(ok, isTrue);
     expect(detail, contains('INTENT_START_SERVICE'));
-    expect(shizuku.commands.where((c) => c.startsWith('am start -n')), isEmpty);
+    expect(shizuku.relaunched, isEmpty);
   });
 
   test('launches the app after at most two broadcasts', () async {
@@ -67,6 +71,7 @@ void main() {
     final (ok, detail) = await ServiceManager(shizuku).startService(_service());
     expect(ok, isTrue);
     expect(detail, 'restart method: app launch');
+    expect(shizuku.relaunched, ['$_pkg BarService']);
     expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
         hasLength(2));
   });

@@ -1,5 +1,9 @@
 package me.skln.servicekeeper
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -63,8 +67,10 @@ object ShizukuExecutor {
     }
 
     fun startServiceDetailed(
+        context: Context,
         packageName: String,
         serviceClass: String,
+        label: String,
         appRestartEnabled: Boolean = false,
         allowAppRestartNow: Boolean = true
     ): StartResult {
@@ -82,7 +88,7 @@ object ShizukuExecutor {
                 if (allowAppRestartNow) {
                     val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
                     if (quick.ok) return quick
-                    val launched = restartViaAppLaunch(packageName)
+                    val launched = relaunchApp(context, packageName, label)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
                     // even when service visibility in dumpsys is delayed.
@@ -131,47 +137,18 @@ object ShizukuExecutor {
         return Pair(pkg, cls)
     }
 
-    private fun isErrorOutput(output: String?): Boolean =
-        output == null || output.contains("error", ignoreCase = true)
+    private val relauncher =
+        AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
-    /**
-     * Starts [targetComponent], waits for it to settle, then returns to whatever was
-     * in the foreground before ([previousForeground], from [getForegroundApp]) - or
-     * HOME if there was nothing to restore or restoring it failed. Shared by every
-     * app-relaunch fallback path (Dart's manual restart mirrors this same sequence).
-     */
-    fun launchAndRestore(targetComponent: String, previousForeground: Pair<String, String>?): Boolean {
-        val result = exec("am start -n $targetComponent")
-        if (isErrorOutput(result)) return false
-        android.os.SystemClock.sleep(1200)
-
-        val previousComponent = previousForeground?.let { "${it.first}/${it.second}" }
-        if (previousComponent != null && previousComponent != targetComponent) {
-            val restore = exec("am start -n $previousComponent")
-            if (isErrorOutput(restore)) {
-                exec("input keyevent 3") // fall back to HOME if restore failed
+    /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
+    fun relaunchApp(context: Context, packageName: String, label: String): Boolean =
+        relauncher.relaunch(packageName) {
+            // Android 12+ cuts toasts off after two lines, so keep this text short.
+            val text = context.appString(R.string.relaunch_toast, label)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
             }
-        } else {
-            exec("input keyevent 3") // no prior app known, or it was already the target
         }
-        return true
-    }
-
-    private fun restartViaAppLaunch(packageName: String): Boolean {
-        val previousForeground = getForegroundApp()
-
-        val resolved = exec(
-            "cmd package resolve-activity --brief " +
-                "-a android.intent.action.MAIN " +
-                "-c android.intent.category.LAUNCHER $packageName"
-        )
-        val component = resolved
-            ?.lineSequence()
-            ?.map { it.trim() }
-            ?.lastOrNull { it.contains('/') } ?: return false
-
-        return launchAndRestore(component, previousForeground)
-    }
 
     private fun tryAccessibilityToggle(packageName: String, serviceClass: String): StartResult {
         val current = exec("settings get secure enabled_accessibility_services")?.trim()
@@ -214,10 +191,6 @@ object ShizukuExecutor {
         } else {
             StartResult(false, "accessibility toggle attempted but service not detected running")
         }
-    }
-
-    fun startService(packageName: String, serviceClass: String, appRestartEnabled: Boolean = false): Boolean {
-        return startServiceDetailed(packageName, serviceClass, appRestartEnabled).ok
     }
 
     /**
