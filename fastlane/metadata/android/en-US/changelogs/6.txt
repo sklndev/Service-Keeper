@@ -1,0 +1,6 @@
+Fixes a crash on startup when the app had stored too much data. Your settings are kept.
+
+- After a crash, you can send the crash log through GitHub or email
+- Restarts done in the background now show in the history
+
+See CHANGELOG.md for full details.
