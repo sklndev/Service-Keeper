@@ -194,7 +194,7 @@ class KeeperForegroundService : Service() {
             // A broadcast or the app itself may have recovered the service since it was queued.
             if (ShizukuExecutor.isServiceRunning(entry.packageName, entry.serviceClass)) continue
             appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_ATTEMPTED", "AUTOMATIC", "deferred relaunch, device now idle")
-            val appStarted = ShizukuExecutor.relaunchApp(applicationContext, entry.packageName, entry.label)
+            val appStarted = ShizukuExecutor.relaunchApp(applicationContext, entry.packageName)
             if (appStarted) {
                 appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_SUCCESS", "AUTOMATIC", "restart method: app launch (deferred)")
                 if (entry.notifEnabled) {
@@ -296,13 +296,6 @@ class KeeperForegroundService : Service() {
                 }
             } catch (_: Exception) {}
         }.start()
-    }
-
-    private fun getAppName(pkg: String): String {
-        return try {
-            val pm = applicationContext.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        } catch (_: Exception) { pkg }
     }
 
     private fun isPackageInstalled(pkg: String): Boolean {
@@ -568,7 +561,7 @@ class KeeperForegroundService : Service() {
                 )
             }
 
-            val result = ShizukuExecutor.startServiceDetailed(applicationContext, pkg, cls, label, appRestartEnabled, allowAppRestartNow)
+            val result = ShizukuExecutor.startServiceDetailed(applicationContext, pkg, cls, appRestartEnabled, allowAppRestartNow)
             if (result.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", result.detail)
                 if (notifEnabled) {
@@ -577,7 +570,7 @@ class KeeperForegroundService : Service() {
                     notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
                 }
             } else if (appRestartEnabled && allowAppRestartNow) {
-                val appStarted = ShizukuExecutor.relaunchApp(applicationContext, pkg, label)
+                val appStarted = ShizukuExecutor.relaunchApp(applicationContext, pkg)
                 if (appStarted) {
                     appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", "app restarted")
                     if (notifEnabled) {
@@ -654,3 +647,9 @@ class KeeperForegroundService : Service() {
             .build()
     }
 }
+
+/** The app's display name, or its package name when it is not installed. */
+internal fun Context.getAppName(pkg: String): String =
+    try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg }
