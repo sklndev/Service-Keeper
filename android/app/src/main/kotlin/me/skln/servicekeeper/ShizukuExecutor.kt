@@ -41,12 +41,12 @@ object ShizukuExecutor {
         }
     }
 
-    fun isServiceRunning(packageName: String, serviceClass: String): Boolean {
-        val output = exec("dumpsys activity services $packageName") ?: return false
-        return parseDumpsysServices(output).any { (pkg, cls) ->
-            pkg == packageName && cls == serviceClass
-        }
-    }
+    fun isServiceRunning(packageName: String, serviceClass: String): Boolean =
+        runningServices(packageName)?.contains(Pair(packageName, serviceClass)) == true
+
+    /** (packageName, className) of the running services, or null if Shizuku gave no answer. */
+    fun runningServices(packageName: String): List<Pair<String, String>>? =
+        exec("dumpsys activity services $packageName")?.let { parseDumpsysServices(it) }
 
     internal fun parseDumpsysServices(output: String): List<Pair<String, String>> {
         val re = Regex(
@@ -129,7 +129,7 @@ object ShizukuExecutor {
 
     /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
     fun relaunchApp(context: Context, packageName: String): Boolean =
-        relauncher.relaunch(packageName) {
+        relauncher.relaunch(packageName, context.packageCodePath) {
             // Android 12+ cuts toasts off after two lines, so keep this text short.
             val text = context.appString(R.string.relaunch_toast, context.getAppName(packageName))
             Handler(Looper.getMainLooper()).post {

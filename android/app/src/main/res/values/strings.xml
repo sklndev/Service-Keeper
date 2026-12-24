@@ -25,6 +25,7 @@
     <string name="relaunch_countdown_title">Restarting %1$s in %2$d s</string>
     <string name="relaunch_countdown_title_apps">Restarting %1$d apps in %2$d s</string>
     <string name="relaunch_countdown_text">Opens briefly: %1$s</string>
+    <string name="relaunch_countdown_hint">%1$s. Swipe down from the top to postpone or cancel.</string>
     <string name="relaunch_now">Now</string>
     <string name="relaunch_postpone">Postpone 15 min</string>
     <string name="relaunch_cancel">Cancel</string>

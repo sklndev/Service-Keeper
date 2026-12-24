@@ -13,10 +13,10 @@ object PendingRelaunchQueue {
     private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val QUEUE_KEY = "flutter.pending_locked_relaunches"
 
-    /** Everything waiting, except apps the user postponed or cancelled. */
+    /** Everything waiting, except what [RelaunchHolds] holds back. */
     @Synchronized
     fun waiting(context: Context): List<Entry> =
-        readAll(context).filterNot { RelaunchHolds.isHeld(context, it.packageName) }
+        readAll(context).filterNot { RelaunchHolds.isHeld(context, it.packageName, it.serviceClass) }
 
     @Synchronized
     fun remove(context: Context, entries: Collection<Entry>) =
