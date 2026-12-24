@@ -1,0 +1,6 @@
+Service Keeper returns to the app you were using again after it relaunches an app.
+
+- An app with several stopped services is opened once instead of repeatedly
+- A short message says why an app was opened
+
+See CHANGELOG.md for full details.
