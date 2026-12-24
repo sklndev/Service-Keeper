@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.5] - 2026-12-24
 
 ### Fixed
 - **Countdown not visible**: if pop-up notifications are off, for example because another app or Do Not Disturb hides them, a short message now announces the relaunch and says where to postpone or cancel it.
