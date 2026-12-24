@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -155,32 +156,56 @@ class DatabaseService {
     });
   }
 
-  /// Import pending events written by MonitorWorker into the audit_log table,
+  // The plugin adds its own `flutter.` prefix; AuditQueue.kt writes the full key.
+  static const _pendingEventsKey = 'pending_audit_events';
+
+  // Backups read the whole log in one block, so it must stay bounded (#11).
+  static const _maxEvents = 10000;
+
+  /// Import pending events written by the native side into the audit_log table,
   /// then clear the queue from SharedPreferences.
   Future<void> importPendingEvents() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString('flutter.pending_audit_events');
-    if (raw == null || raw.isEmpty) return;
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      if (list.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
+      final rows = await readPendingEvents(prefs);
+      if (rows.isEmpty) return;
       final d = await db;
       await d.transaction((txn) async {
-        for (final item in list) {
-          final m = Map<String, dynamic>.from(item as Map);
-          await txn.insert('audit_log', {
-            'timestamp': m['ts'] as String,
-            'package_name': m['pkg'] as String,
-            'service_class': m['cls'] as String,
-            'display_label': m['lbl'] as String? ?? '',
-            'event_type': m['evt'] as String,
-            'trigger_type': m['trg'] as String?,
-            'notes': m['notes'] as String?,
-          });
+        for (final row in rows) {
+          await txn.insert('audit_log', row);
         }
+        await txn.rawDelete(
+            'DELETE FROM audit_log WHERE id NOT IN '
+            '(SELECT id FROM audit_log ORDER BY timestamp DESC LIMIT ?)',
+            [_maxEvents]);
       });
-      await prefs.remove('flutter.pending_audit_events');
+      // shortcut: an event queued natively during this import is lost; drain the
+      // queue in Kotlin if that ever matters.
+      await prefs.remove(_pendingEventsKey);
     } catch (_) {}
+  }
+
+  @visibleForTesting
+  static Future<List<Map<String, Object?>>> readPendingEvents(
+      SharedPreferences prefs) async {
+    // The queue is written natively, which the plugin's own cache never sees.
+    await prefs.reload();
+    final raw = prefs.getString(_pendingEventsKey);
+    if (raw == null || raw.isEmpty) return [];
+    return [
+      for (final m in (jsonDecode(raw) as List).cast<Map<String, dynamic>>())
+        {
+          // Queued in UTC, but the log is local time and sorts as text.
+          'timestamp':
+              DateTime.parse(m['ts'] as String).toLocal().toIso8601String(),
+          'package_name': m['pkg'] as String,
+          'service_class': m['cls'] as String,
+          'display_label': m['lbl'] as String? ?? '',
+          'event_type': m['evt'] as String,
+          'trigger_type': m['trg'] as String?,
+          'notes': m['notes'] as String?,
+        }
+    ];
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────────────

@@ -8,4 +8,5 @@
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowBackground">@color/launch_screen_bg</item>
     </style>
+    <style name="CrashReportTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 </resources>

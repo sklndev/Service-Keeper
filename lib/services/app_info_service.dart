@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 class AppInfoService {
   static const _channel = MethodChannel('me.skln.servicekeeper/shizuku');
@@ -21,12 +24,41 @@ class AppInfoService {
     }
   }
 
+  /// Icons are cached as files, not preferences: preferences load as one block
+  /// at startup, and icons made that block too large for memory (#11).
   Future<Uint8List?> getAppIcon(String packageName) async {
+    final file = await _iconFile(packageName);
     try {
-      final bytes = await _channel
+      if (file != null && await file.exists()) return await file.readAsBytes();
+    } on FileSystemException {
+      // Unreadable cache entry: ask Android again.
+    }
+    final Uint8List? bytes;
+    try {
+      bytes = await _channel
           .invokeMethod<Uint8List>('getAppIcon', {'packageName': packageName});
-      return bytes;
     } on PlatformException {
+      return null;
+    }
+    if (file != null && bytes != null) {
+      try {
+        // Renaming keeps a half-written icon from ever being read.
+        final temp = File('${file.path}.${identityHashCode(bytes)}');
+        await temp.writeAsBytes(bytes);
+        await temp.rename(file.path);
+      } on FileSystemException {
+        // Without a cache entry the icon is just fetched again next time.
+      }
+    }
+    return bytes;
+  }
+
+  static Future<File?> _iconFile(String packageName) async {
+    try {
+      final cache = await getTemporaryDirectory();
+      final dir = await Directory('${cache.path}/app_icons').create();
+      return File('${dir.path}/$packageName.png');
+    } on Exception {
       return null;
     }
   }

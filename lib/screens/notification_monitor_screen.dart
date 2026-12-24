@@ -1,5 +1,4 @@
 import '../l10n/l10n.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:palette_generator/palette_generator.dart';
@@ -183,22 +182,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
   }
 
   Future<void> _fetchIcons(Set<String> packages) async {
-    final prefs = await SharedPreferences.getInstance();
-    final cached = <String, Uint8List?>{};
     for (final pkg in packages) {
-      final b64 = prefs.getString('app_icon_v1_$pkg');
-      if (b64 != null) cached[pkg] = base64Decode(b64);
-    }
-    if (mounted && cached.isNotEmpty)
-      setState(() => _iconCache = {..._iconCache, ...cached});
-
-    final missing = packages.where((p) => !cached.containsKey(p)).toSet();
-    for (final pkg in missing) {
       final bytes = await _appInfo.getAppIcon(pkg);
-      if (bytes != null) {
-        await prefs.setString('app_icon_v1_$pkg', base64Encode(bytes));
-        if (mounted) setState(() => _iconCache[pkg] = bytes);
-      }
+      if (bytes != null && mounted) setState(() => _iconCache[pkg] = bytes);
     }
     if (_useAppColors) _generateColors();
   }
