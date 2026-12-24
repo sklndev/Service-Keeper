@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Warning when another app closes Service Keeper**: the next time you open it, it names the app that force-stopped it, so you can exclude Service Keeper there. If Android no longer knows which app it was, it says so.
+
+### Fixed
+- **Monitoring stayed off after an update**: Service Keeper now starts again by itself after it is updated.
+- **History dates**: yesterday's events are no longer labelled "Today".
+
 ## [1.1.1] - 2026-12-24
 
 ### Added

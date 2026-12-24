@@ -4,6 +4,13 @@ import '../models/audit_event.dart';
 import '../models/monitored_service.dart';
 import '../services/database_service.dart';
 
+/// Counts midnights, not periods of 24 hours. UTC keeps clock changes out of it.
+@visibleForTesting
+int calendarDaysBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day)
+        .difference(DateTime.utc(from.year, from.month, from.day))
+        .inDays;
+
 enum AuditCategory { service, accessibility, notification }
 
 enum AuditFilter { all, restarts, settings, notifications, lifecycle }
@@ -313,12 +320,11 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
       };
 
   String _formatTs(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
+    final days = calendarDaysBetween(dt, DateTime.now());
     final time =
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    if (diff.inDays == 0) return context.l10n.today((time).toString());
-    if (diff.inDays == 1) return context.l10n.yesterday((time).toString());
+    if (days == 0) return context.l10n.today((time).toString());
+    if (days == 1) return context.l10n.yesterday((time).toString());
     return '${dt.day}/${dt.month}/${dt.year} $time';
   }
 }
