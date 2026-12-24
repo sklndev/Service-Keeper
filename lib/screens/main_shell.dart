@@ -94,7 +94,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _checkShizuku();
+      _checkShizuku().then((_) => _maybeShowForceStop());
       _checkBatteryOptimization();
       _checkNotificationPermission();
       _maybeShowMigration();
@@ -108,6 +108,50 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await _checkNotificationPermission();
     await _loadIntervalSetting();
     await _maybeShowMigration();
+    await _maybeShowForceStop();
+  }
+
+  bool _forceStopChecked = false;
+
+  /// Names the app that stopped this one, once per stop. Checked once per start,
+  /// because a force stop always ends the process.
+  Future<void> _maybeShowForceStop() async {
+    if (_forceStopChecked ||
+        _migrationOpen ||
+        _shizukuStatus != ShizukuStatus.ready) return;
+    _forceStopChecked = true;
+    final stop = await _system.getForceStop();
+    if (stop == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final time = stop.time.millisecondsSinceEpoch;
+    // Android's two records of one stop are a few milliseconds apart.
+    if (time <= (prefs.getInt('force_stop_seen') ?? 0) + 2000) return;
+    if (!mounted) return;
+    final l10n = context.l10n;
+    final material = MaterialLocalizations.of(context);
+    final when = '${material.formatMediumDate(stop.time)} '
+        '${material.formatTimeOfDay(TimeOfDay.fromDateTime(stop.time))}';
+    final name = stop.name;
+    final packageName = stop.packageName;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.forceStopTitle),
+        content: Text(name == null
+            ? l10n.forceStopUnknownBody(when)
+            : l10n.forceStopBody(name, when)),
+        actions: [
+          if (name != null && packageName != null)
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l10n.forceStopOpenApp(name))),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx), child: Text(l10n.ok)),
+        ],
+      ),
+    );
+    await prefs.setInt('force_stop_seen', time);
+    if (open == true) await _system.openApp(packageName!);
   }
 
   bool _migrationOpen = false;

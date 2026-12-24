@@ -128,6 +128,17 @@ class KeeperFlutterActivity : FlutterActivity() {
                         result.success(null)
                     }
                 }
+                "getForceStop" -> Thread {
+                    val stop = try { ForceStop.last(applicationContext) } catch (_: Exception) { null }
+                    runOnUiThread { result.success(stop) }
+                }.start()
+
+                "openApp" -> {
+                    val pkg = call.argument<String>("packageName").orEmpty()
+                    packageManager.getLaunchIntentForPackage(pkg)?.let(::startActivity)
+                    result.success(null)
+                }
+
                 "isBatteryOptimizationExempt" -> {
                     val pm = getSystemService(POWER_SERVICE) as PowerManager
                     result.success(pm.isIgnoringBatteryOptimizations(packageName))

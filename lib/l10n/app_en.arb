@@ -766,5 +766,12 @@
   "welcomeDeviceTitle": "On-device only",
   "welcomeDeviceBody": "Your data stays on your device",
   "welcomeStart": "Get started",
-  "@migrationBringSteps": {"placeholders": {"label": {"type": "String"}}}
+  "@migrationBringSteps": {"placeholders": {"label": {"type": "String"}}},
+  "forceStopTitle": "Another app closed Service Keeper",
+  "forceStopBody": "{app} closed Service Keeper on {when}. Your services were not monitored until Service Keeper was opened again.\n\nTo prevent this, look in {app} for a way to exclude Service Keeper, such as a whitelist or a list of protected apps.",
+  "@forceStopBody": {"placeholders": {"app": {"type": "String"}, "when": {"type": "String"}}},
+  "forceStopUnknownBody": "Something closed Service Keeper on {when}. Your services were not monitored until Service Keeper was opened again.\n\nAndroid no longer knows which app it was. If you use a task killer, battery saver or cleaning app, exclude Service Keeper there.",
+  "@forceStopUnknownBody": {"placeholders": {"when": {"type": "String"}}},
+  "forceStopOpenApp": "Open {app}",
+  "@forceStopOpenApp": {"placeholders": {"app": {"type": "String"}}}
 }

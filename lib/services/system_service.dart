@@ -20,6 +20,33 @@ class SystemService {
     }
   }
 
+  /// The last time another app force-stopped this one, or null. Needs Shizuku.
+  /// [name] is null if Android no longer knows which app it was, and
+  /// [packageName] is null if that app cannot be opened.
+  Future<({DateTime time, String? name, String? packageName})?>
+      getForceStop() async {
+    try {
+      final stop =
+          await _channel.invokeMapMethod<String, dynamic>('getForceStop');
+      if (stop == null) return null;
+      return (
+        time: DateTime.fromMillisecondsSinceEpoch(stop['time'] as int),
+        name: stop['name'] as String?,
+        packageName: stop['packageName'] as String?,
+      );
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  Future<void> openApp(String packageName) async {
+    try {
+      await _channel.invokeMethod('openApp', {'packageName': packageName});
+    } on PlatformException {
+      // ignore
+    }
+  }
+
   Future<void> startKeeperService(int serviceCount) async {
     try {
       await _channel

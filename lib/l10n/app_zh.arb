@@ -298,5 +298,9 @@
   "welcomeTrackingBody": "无数据分析",
   "welcomeDeviceTitle": "仅限本机",
   "welcomeDeviceBody": "数据保留在您的设备上",
-  "welcomeStart": "开始使用"
+  "welcomeStart": "开始使用",
+  "forceStopTitle": "其他应用关闭了 Service Keeper",
+  "forceStopBody": "{app} 于 {when} 关闭了 Service Keeper。在重新打开之前，您的服务未受到监控。\n\n为避免再次发生，请在 {app} 中查找排除 Service Keeper 的选项，例如白名单或受保护的应用列表。",
+  "forceStopUnknownBody": "Service Keeper 于 {when} 被关闭。在重新打开之前，您的服务未受到监控。\n\nAndroid 已无法确定是哪个应用所为。如果您使用任务清理、省电或清理类应用，请在其中排除 Service Keeper。",
+  "forceStopOpenApp": "打开 {app}"
 }
