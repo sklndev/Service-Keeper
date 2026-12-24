@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Left in another app after a relaunch**: after Service Keeper relaunches an app, it returns to the app you were using again, also when that is Service Keeper itself. If that is not possible, it goes to the home screen.
+- **Apps launched repeatedly**: an app with several stopped services is now launched once instead of once per service.
+
 ## [1.1.2] - 2026-12-24
 
 ### Added

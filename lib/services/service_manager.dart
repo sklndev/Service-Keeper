@@ -112,7 +112,7 @@ class ServiceManager {
         final (quickOk, quickDetail) =
             await _tryBroadcastStartFallback(service, quick: true);
         if (quickOk) return (true, quickDetail);
-        final launched = await _restartViaAppLaunch(service.packageName);
+        final launched = await _shizuku.relaunchApp(service.packageName);
         if (launched) return (true, 'restart method: app launch');
       }
 
@@ -129,55 +129,6 @@ class ServiceManager {
       return (false, '$reason; broadcast fallback failed: $broadcastReason');
     }
     return (true, null);
-  }
-
-  /// Returns 'pkg/cls' of the currently foregrounded activity, or null.
-  Future<String?> _getForegroundApp() async {
-    final output = await _shizuku.exec('dumpsys activity activities');
-    if (output == null) return null;
-    final re = RegExp(
-      r'ResumedActivity: ActivityRecord\{(?:0x)?[0-9a-f]+ +u\d+ +([^\s/]+)/([^\s}]+)',
-      caseSensitive: false,
-    );
-    final match = re.firstMatch(output);
-    if (match == null) return null;
-    final pkg = match.group(1)!;
-    var cls = match.group(2)!;
-    if (cls.startsWith('.')) cls = pkg + cls;
-    return '$pkg/$cls';
-  }
-
-  Future<bool> _restartViaAppLaunch(String packageName) async {
-    final previousForeground = await _getForegroundApp();
-
-    // Resolve the exact launcher activity — `-p pkg` intent matching fails for apps
-    // with non-standard launchers (e.g. Life360 uses com.life360.koko.LauncherNormal).
-    final resolved = await _shizuku.exec(
-      'cmd package resolve-activity --brief '
-      '-a android.intent.action.MAIN '
-      '-c android.intent.category.LAUNCHER $packageName',
-    );
-    final component = resolved
-        ?.split('\n')
-        .map((l) => l.trim())
-        .lastWhere((l) => l.contains('/'), orElse: () => '');
-    if (component == null || component.isEmpty) return false;
-
-    final result = await _shizuku.exec('am start -n $component');
-    if (result == null || result.toLowerCase().contains('error')) return false;
-    await Future.delayed(const Duration(milliseconds: 1200));
-
-    if (previousForeground != null && previousForeground != component) {
-      final restore = await _shizuku.exec('am start -n $previousForeground');
-      if (restore == null || restore.toLowerCase().contains('error')) {
-        await _shizuku
-            .exec('input keyevent 3'); // fall back to HOME if restore failed
-      }
-    } else {
-      await _shizuku.exec(
-          'input keyevent 3'); // no prior app known, or it was already the target
-    }
-    return true;
   }
 
   /// [quick] tries only the two likeliest start actions (2s each). Used when an app launch

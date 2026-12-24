@@ -46,6 +46,13 @@ class KeeperFlutterActivity : FlutterActivity() {
                         }
                     }.start()
                 }
+                "relaunchApp" -> {
+                    val pkg = call.argument<String>("packageName").orEmpty()
+                    Thread {
+                        val launched = ShizukuExecutor.relaunchApp(pkg)
+                        runOnUiThread { result.success(launched) }
+                    }.start()
+                }
                 "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))
                 "importLabel" -> result.success(getString(R.string.import_into_new_app))
                 "openOldApp" -> result.success(OldAppMigration.openOldApp(this))

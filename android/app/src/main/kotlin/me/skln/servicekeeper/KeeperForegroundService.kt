@@ -95,9 +95,6 @@ class KeeperForegroundService : Service() {
         }
     }
 
-    // Tracks packages currently being app-restarted to avoid duplicate launches
-    private val appRestartingPackages: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
-
     // Debounced grouped notification for logcat-triggered service restarts
     private val pendingServiceNotifs: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private val notifDebounceHandler = Handler(Looper.getMainLooper())
@@ -197,7 +194,7 @@ class KeeperForegroundService : Service() {
             // A broadcast or the app itself may have recovered the service since it was queued.
             if (ShizukuExecutor.isServiceRunning(entry.packageName, entry.serviceClass)) continue
             appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_ATTEMPTED", "AUTOMATIC", "deferred relaunch, device now idle")
-            val appStarted = restartApp(entry.packageName)
+            val appStarted = ShizukuExecutor.relaunchApp(entry.packageName)
             if (appStarted) {
                 appendAuditEvent(entry.packageName, entry.serviceClass, entry.label, "RESTART_SUCCESS", "AUTOMATIC", "restart method: app launch (deferred)")
                 if (entry.notifEnabled) {
@@ -580,7 +577,7 @@ class KeeperForegroundService : Service() {
                     notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
                 }
             } else if (appRestartEnabled && allowAppRestartNow) {
-                val appStarted = restartApp(pkg)
+                val appStarted = ShizukuExecutor.relaunchApp(pkg)
                 if (appStarted) {
                     appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", "app restarted")
                     if (notifEnabled) {
@@ -597,20 +594,6 @@ class KeeperForegroundService : Service() {
         } catch (_: Exception) {
         } finally {
             recoveringServices.remove("$pkg/$cls")
-        }
-    }
-
-    private fun restartApp(pkg: String): Boolean {
-        if (!appRestartingPackages.add(pkg)) return false // already restarting this package
-        return try {
-            val launchIntent = applicationContext.packageManager.getLaunchIntentForPackage(pkg)
-                ?: return false
-            val component = launchIntent.component ?: return false
-            val targetComponent = "${component.packageName}/${component.className}"
-            val previousForeground = ShizukuExecutor.getForegroundApp()
-            ShizukuExecutor.launchAndRestore(targetComponent, previousForeground)
-        } finally {
-            appRestartingPackages.remove(pkg)
         }
     }
 

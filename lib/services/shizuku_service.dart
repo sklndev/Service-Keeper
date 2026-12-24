@@ -46,4 +46,16 @@ class ShizukuService {
       return null;
     }
   }
+
+  /// Opens the app so it starts its services, then returns to the current screen.
+  /// Shared with the background checks, so an app is not opened once per service.
+  Future<bool> relaunchApp(String packageName) async {
+    try {
+      return await _channel.invokeMethod<bool>(
+              'relaunchApp', {'packageName': packageName}) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }

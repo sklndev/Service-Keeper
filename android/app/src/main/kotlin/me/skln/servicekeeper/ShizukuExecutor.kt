@@ -82,7 +82,7 @@ object ShizukuExecutor {
                 if (allowAppRestartNow) {
                     val quick = tryBroadcastStartFallback(packageName, serviceClass, quick = true)
                     if (quick.ok) return quick
-                    val launched = restartViaAppLaunch(packageName)
+                    val launched = relaunchApp(packageName)
                     // Keep behavior consistent with manual restart path in Dart.
                     // App launch fallback is considered a successful recovery trigger
                     // even when service visibility in dumpsys is delayed.
@@ -131,47 +131,11 @@ object ShizukuExecutor {
         return Pair(pkg, cls)
     }
 
-    private fun isErrorOutput(output: String?): Boolean =
-        output == null || output.contains("error", ignoreCase = true)
+    private val relauncher =
+        AppRelauncher(::exec, ::getForegroundApp, android.os.SystemClock::sleep, android.os.SystemClock::elapsedRealtime)
 
-    /**
-     * Starts [targetComponent], waits for it to settle, then returns to whatever was
-     * in the foreground before ([previousForeground], from [getForegroundApp]) - or
-     * HOME if there was nothing to restore or restoring it failed. Shared by every
-     * app-relaunch fallback path (Dart's manual restart mirrors this same sequence).
-     */
-    fun launchAndRestore(targetComponent: String, previousForeground: Pair<String, String>?): Boolean {
-        val result = exec("am start -n $targetComponent")
-        if (isErrorOutput(result)) return false
-        android.os.SystemClock.sleep(1200)
-
-        val previousComponent = previousForeground?.let { "${it.first}/${it.second}" }
-        if (previousComponent != null && previousComponent != targetComponent) {
-            val restore = exec("am start -n $previousComponent")
-            if (isErrorOutput(restore)) {
-                exec("input keyevent 3") // fall back to HOME if restore failed
-            }
-        } else {
-            exec("input keyevent 3") // no prior app known, or it was already the target
-        }
-        return true
-    }
-
-    private fun restartViaAppLaunch(packageName: String): Boolean {
-        val previousForeground = getForegroundApp()
-
-        val resolved = exec(
-            "cmd package resolve-activity --brief " +
-                "-a android.intent.action.MAIN " +
-                "-c android.intent.category.LAUNCHER $packageName"
-        )
-        val component = resolved
-            ?.lineSequence()
-            ?.map { it.trim() }
-            ?.lastOrNull { it.contains('/') } ?: return false
-
-        return launchAndRestore(component, previousForeground)
-    }
+    /** Opens the app and returns to the previous one. Blocking. */
+    fun relaunchApp(packageName: String): Boolean = relauncher.relaunch(packageName)
 
     private fun tryAccessibilityToggle(packageName: String, serviceClass: String): StartResult {
         val current = exec("settings get secure enabled_accessibility_services")?.trim()
