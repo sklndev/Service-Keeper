@@ -4,6 +4,7 @@
 
 ### Fixed
 - **Countdown not visible**: if pop-up notifications are off, for example because another app or Do Not Disturb hides them, a short message now announces the relaunch and says where to postpone or cancel it.
+- **Not returning properly after a relaunch**: Service Keeper now puts your open windows back exactly as they were. You return to the same screen instead of the app's start page, the Back button no longer leads through the relaunched apps, and an app you are already using is no longer closed to the home screen.
 - **Apps opened again and again**: some services only run when needed and stay stopped after their app is opened. They no longer cause another relaunch at every check. Service Keeper tries again after a day, after a reboot, after you restart the app yourself, or once the service has run.
 
 ## [1.1.4] - 2026-12-24

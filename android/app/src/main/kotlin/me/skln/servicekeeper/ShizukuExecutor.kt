@@ -129,7 +129,7 @@ object ShizukuExecutor {
 
     /** Opens the app, says why in a toast, and returns to the previous one. Blocking. */
     fun relaunchApp(context: Context, packageName: String): Boolean =
-        relauncher.relaunch(packageName) {
+        relauncher.relaunch(packageName, context.packageCodePath) {
             // Android 12+ cuts toasts off after two lines, so keep this text short.
             val text = context.appString(R.string.relaunch_toast, context.getAppName(packageName))
             Handler(Looper.getMainLooper()).post {

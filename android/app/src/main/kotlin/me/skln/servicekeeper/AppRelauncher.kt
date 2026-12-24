@@ -14,18 +14,24 @@ internal class AppRelauncher(
     private val launchedAt = mutableMapOf<String, Long>()
 
     @Synchronized
-    fun relaunch(packageName: String, onLaunched: () -> Unit = {}): Boolean {
+    fun relaunch(packageName: String, apk: String, onLaunched: () -> Unit = {}): Boolean {
         // One launch covers all services of an app that are found stopped around the same time.
         launchedAt[packageName]?.let { if (now() - it < SAME_LAUNCH_MS) return true }
 
         val previous = foreground()
+        val tasks = TaskOrder.parse(exec("dumpsys activity activities").orEmpty(), packageName)
         val target = launcherOf(packageName) ?: return false
         if (!start(target)) return false
         launchedAt[packageName] = now()
         onLaunched()
-        sleep(SETTLE_MS)
+        val returnAt = now() + SETTLE_MS
+        if (tasks.isNotEmpty() &&
+            exec(TaskOrder.restoreCommand(apk, returnAt, tasks))?.contains(TaskOrder.DONE) == true) return true
 
-        val returned = previous != null && "${previous.first}/${previous.second}" != target &&
+        // Fallback if this phone does not allow that.
+        sleep((returnAt - now()).coerceAtLeast(0))
+        if (previous?.first == packageName) return true // the user is already there
+        val returned = previous != null &&
             // Most screens are private to their app. Its launcher brings the open app back instead.
             (start("${previous.first}/${previous.second}") ||
                 launcherOf(previous.first)?.let { start(it, "-a $MAIN -c $LAUNCHER") } == true)
