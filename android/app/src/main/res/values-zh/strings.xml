@@ -24,6 +24,7 @@
     <string name="relaunch_countdown_title">%2$d 秒后重启 %1$s</string>
     <string name="relaunch_countdown_title_apps">%2$d 秒后重启 %1$d 个应用</string>
     <string name="relaunch_countdown_text">将短暂打开：%1$s</string>
+    <string name="relaunch_countdown_hint">%1$s。从顶部下滑可推迟或取消。</string>
     <string name="relaunch_now">立即</string>
     <string name="relaunch_postpone">推迟 15 分钟</string>
     <string name="relaunch_cancel">取消</string>

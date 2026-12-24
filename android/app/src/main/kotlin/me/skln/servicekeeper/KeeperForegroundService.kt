@@ -38,6 +38,7 @@ class KeeperForegroundService : Service() {
         private const val KILL_CHECK_SPACING_MS = 60_000L
         // The kill is logged before the process is gone; checking too early still sees it running.
         private const val KILL_SETTLE_MS = 2_000L
+        private const val RELAUNCH_CHECK_MS = 30_000L
         private var notifId = 2000
 
         fun start(context: Context, serviceCount: Int? = null) {
@@ -206,6 +207,9 @@ class KeeperForegroundService : Service() {
             PendingRelaunchQueue.remove(applicationContext, entries)
             for ((pkg, services) in entries.groupBy { it.packageName }) {
                 val started = ShizukuExecutor.relaunchApp(applicationContext, pkg)
+                if (started) relaunchPollHandler.postDelayed({
+                    Thread { checkRelaunched(pkg, services) }.start()
+                }, RELAUNCH_CHECK_MS)
                 for (service in services) {
                     appendAuditEvent(
                         pkg, service.serviceClass, service.label,
@@ -222,6 +226,13 @@ class KeeperForegroundService : Service() {
         } finally {
             relaunching.set(false)
         }
+    }
+
+    /** Keeps services that the relaunch did not start from opening the app again at every check. */
+    private fun checkRelaunched(pkg: String, services: List<PendingRelaunchQueue.Entry>) {
+        val running = ShizukuExecutor.runningServices(pkg) ?: return
+        services.filter { Pair(pkg, it.serviceClass) !in running }
+            .forEach { RelaunchHolds.relaunchWasUseless(applicationContext, pkg, it.serviceClass) }
     }
 
     /** Nothing while media plays, if the user chose to wait for that. */

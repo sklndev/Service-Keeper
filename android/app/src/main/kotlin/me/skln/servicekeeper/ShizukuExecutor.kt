@@ -41,12 +41,12 @@ object ShizukuExecutor {
         }
     }
 
-    fun isServiceRunning(packageName: String, serviceClass: String): Boolean {
-        val output = exec("dumpsys activity services $packageName") ?: return false
-        return parseDumpsysServices(output).any { (pkg, cls) ->
-            pkg == packageName && cls == serviceClass
-        }
-    }
+    fun isServiceRunning(packageName: String, serviceClass: String): Boolean =
+        runningServices(packageName)?.contains(Pair(packageName, serviceClass)) == true
+
+    /** (packageName, className) of the running services, or null if Shizuku gave no answer. */
+    fun runningServices(packageName: String): List<Pair<String, String>>? =
+        exec("dumpsys activity services $packageName")?.let { parseDumpsysServices(it) }
 
     internal fun parseDumpsysServices(output: String): List<Pair<String, String>> {
         val re = Regex(

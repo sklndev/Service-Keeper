@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Countdown not visible**: if pop-up notifications are off, for example because another app or Do Not Disturb hides them, a short message now announces the relaunch and says where to postpone or cancel it.
+- **Apps opened again and again**: some services only run when needed and stay stopped after their app is opened. They no longer cause another relaunch at every check. Service Keeper tries again after a day, after a reboot, after you restart the app yourself, or once the service has run.
+
 ## [1.1.4] - 2026-12-24
 
 ### Added

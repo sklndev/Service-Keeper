@@ -8,7 +8,10 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 
@@ -40,6 +43,7 @@ internal object RelaunchCountdown {
                 if (apps.isEmpty()) return RelaunchAnswer.NOW // nothing left to ask about
                 // Posting again every second also keeps the pop-up open. It closes after about 5 s.
                 nm.notify(NOTIF_ID, build(context, apps, left))
+                if (left == SECONDS && !popsUp(context, nm)) showHint(context, apps)
                 repeat((1000 / ANSWER_CHECK_MS).toInt()) {
                     Thread.sleep(ANSWER_CHECK_MS)
                     answer?.let { return it }
@@ -57,14 +61,37 @@ internal object RelaunchCountdown {
             context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    /** False if the countdown is only listed in the notification shade. */
+    private fun popsUp(context: Context, nm: NotificationManager): Boolean {
+        // Hidden setting without a public constant. Some apps switch it off to show their own pop-ups.
+        val allowed = try {
+            Settings.Global.getInt(context.contentResolver, "heads_up_notifications_enabled", 1) != 0
+        } catch (_: SecurityException) {
+            true
+        }
+        return allowed &&
+            nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL &&
+            (nm.getNotificationChannel(CHANNEL_ID)?.importance ?: 0) >= NotificationManager.IMPORTANCE_HIGH
+    }
+
+    private fun showHint(context: Context, waiting: List<PendingRelaunchQueue.Entry>) {
+        val text = context.appString(R.string.relaunch_countdown_hint, title(context, appNames(context, waiting), SECONDS))
+        Handler(Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun appNames(context: Context, waiting: List<PendingRelaunchQueue.Entry>): List<String> =
+        waiting.map { it.packageName }.distinct().map { context.getAppName(it) }
+
+    private fun title(context: Context, names: List<String>, left: Int): String =
+        if (names.size == 1) context.appString(R.string.relaunch_countdown_title, names[0], left)
+        else context.appString(R.string.relaunch_countdown_title_apps, names.size, left)
+
     private fun build(context: Context, waiting: List<PendingRelaunchQueue.Entry>, left: Int): Notification {
-        val names = waiting.map { it.packageName }.distinct().map { context.getAppName(it) }
-        val title = if (names.size == 1) context.appString(R.string.relaunch_countdown_title, names[0], left)
-                    else context.appString(R.string.relaunch_countdown_title_apps, names.size, left)
+        val names = appNames(context, waiting)
         val text = context.appString(R.string.relaunch_countdown_text, names.joinToString(", "))
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle(title)
+            .setContentTitle(title(context, names, left))
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setProgress(SECONDS, left, false)

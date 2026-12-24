@@ -27,6 +27,14 @@ class RelaunchHoldsTest {
     }
 
     @Test
+    fun uselessRelaunchIsTriedAgainAfterADay() {
+        val day = RelaunchHolds.USELESS_MS
+        val value = "${now + day}"
+        assertTrue(RelaunchHolds.isActive(value, now + day - 1, day))
+        assertFalse(RelaunchHolds.isActive(value, now + day, day))
+    }
+
+    @Test
     fun missingOrBrokenValuesHoldNothing() {
         assertFalse(RelaunchHolds.isActive(null, now))
         assertFalse(RelaunchHolds.isActive("x", now))
