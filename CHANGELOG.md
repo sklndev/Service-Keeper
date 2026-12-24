@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.3] - 2026-12-24
 
 ### Added
 - **Message when an app is relaunched**: when Service Keeper opens an app to restart its service, a short message names the service and says it will switch back shortly.
