@@ -18,4 +18,17 @@ class ShizukuExecutorTest {
             ShizukuExecutor.parseDumpsysServices(output)
         )
     }
+
+    @Test
+    fun readsTheListenersAndroidLetsIn() {
+        val output = """
+            |    All notification listeners (2) enabled for current profiles:
+            |      ComponentInfo{com.a/com.a.Listener}
+            |      ComponentInfo{com.b/other.Listener}
+            |    Live notification listeners (1):
+            |      ManagedServiceInfo[component=ComponentInfo{com.c/com.c.Listener}]
+        """.trimMargin()
+        assertEquals(setOf("com.a/com.a.Listener", "com.b/other.Listener"), ShizukuExecutor.parseListeners(output))
+        assertEquals(null, ShizukuExecutor.parseListeners("something else"))
+    }
 }

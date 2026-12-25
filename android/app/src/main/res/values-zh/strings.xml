@@ -28,7 +28,7 @@
     <string name="relaunch_now">立即</string>
     <string name="relaunch_postpone">推迟 15 分钟</string>
     <string name="relaunch_cancel">取消</string>
-    <string name="relaunch_postponed_toast">已推迟，15 分钟后重试：%1$s</string>
+    <string name="relaunch_postponed_toast">已推迟，%2$d 分钟后重试：%1$s</string>
     <string name="relaunch_cancelled_toast">已取消，需要时请在服务守护中重启：%1$s</string>
     <string name="import_into_new_app">导入新版服务守护</string>
     <string name="crash_title">服务守护已崩溃</string>
@@ -39,4 +39,9 @@
     <string name="crash_continue">打开服务守护</string>
     <string name="crash_copied">完整崩溃日志已复制。如果 issue 中的日志被截短，请粘贴完整日志。</string>
     <string name="crash_no_browser">无法打开浏览器。崩溃日志已复制。</string>
+    <string name="updates">更新</string>
+    <string name="update_available">Service Keeper %1$s 可用</string>
+    <string name="update_available_text">打开设置进行安装</string>
+    <string name="relaunch_snooze_chip">%1$d 分钟</string>
+    <string name="relaunch_snooze_for">推迟 %1$d 分钟</string>
 </resources>

@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 
 internal const val PREFS_NAME = "FlutterSharedPreferences"
+internal const val SERVICES_KEY = "flutter.monitored_services"
+internal const val RESTART_CHANNEL_ID = "service_keeper_restarts"
 
 class KeeperApplication : Application() {
     override fun onCreate() {
@@ -13,6 +15,7 @@ class KeeperApplication : Application() {
         try {
             AuditQueue.trimStored(this)
             removeStoredIcons()
+            java.io.File(cacheDir, "app_icons").deleteRecursively() // full-size ones, up to v1.1.5
         } catch (_: Throwable) {}
     }
 

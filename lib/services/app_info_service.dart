@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:palette_generator/palette_generator.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class AppInfoService {
   static const _channel = MethodChannel('me.skln.servicekeeper/shizuku');
@@ -56,9 +59,62 @@ class AppInfoService {
   static Future<File?> _iconFile(String packageName) async {
     try {
       final cache = await getTemporaryDirectory();
-      final dir = await Directory('${cache.path}/app_icons').create();
+      final dir = await Directory('${cache.path}/icons_144').create();
       return File('${dir.path}/$packageName.png');
     } on Exception {
+      return null;
+    }
+  }
+
+  static String _colorKey(String pkg) => 'app_color_v1_$pkg';
+
+  /// Colours taken from the icons, once each while the app runs.
+  static final _fromIcons = <String, Future<Color?>>{};
+
+  Future<Color?> savedAppColor(String pkg) async {
+    final saved =
+        (await SharedPreferences.getInstance()).getInt(_colorKey(pkg));
+    return saved == null ? null : Color(saved);
+  }
+
+  /// Reports the saved colours first, then the ones taken from [icons] if they
+  /// differ from those in [known]. [onColor] is expected to update [known].
+  Future<void> loadAppColors(Map<String, Uint8List?> icons,
+      Map<String, Color> known, void Function(String, Color) onColor) async {
+    final all = [...icons.entries];
+    for (final MapEntry(key: pkg) in all) {
+      if (known.containsKey(pkg)) continue;
+      final saved = await savedAppColor(pkg);
+      if (saved != null) onColor(pkg, saved);
+    }
+    for (final MapEntry(key: pkg, value: icon) in all) {
+      if (icon == null) continue;
+      final color = await (_fromIcons[pkg] ??= _fromIcon(pkg, icon));
+      if (color == null) {
+        // Tried again next time.
+        _fromIcons.remove(pkg);
+      } else if (known[pkg] != color) {
+        onColor(pkg, color);
+      }
+    }
+  }
+
+  static Future<Color?> _fromIcon(String pkg, Uint8List icon) async {
+    try {
+      final palette = await PaletteGenerator.fromImageProvider(
+        MemoryImage(icon),
+        maximumColorCount: 16,
+      );
+      final color = palette.vibrantColor?.color ??
+          palette.lightVibrantColor?.color ??
+          palette.dominantColor?.color;
+      if (color == null) return null;
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getInt(_colorKey(pkg)) != color.toARGB32()) {
+        await prefs.setInt(_colorKey(pkg), color.toARGB32());
+      }
+      return color;
+    } catch (_) {
       return null;
     }
   }

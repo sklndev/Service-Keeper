@@ -16,4 +16,4 @@ Requirements:
 * Android 8.0 (API 26) or newer
 * Shizuku, installed and running (paired via Wireless Debugging or root)
 
-Service Keeper does not require or request any network permissions and does not collect or transmit any data.
+Service Keeper does not collect or transmit any data. The internet permission is only required if the app should check for updates, automatically (off by default) or with the button in Settings.

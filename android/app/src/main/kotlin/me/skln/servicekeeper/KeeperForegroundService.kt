@@ -1,5 +1,6 @@
 package me.skln.servicekeeper
 
+import android.os.Build
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -26,10 +27,8 @@ class KeeperForegroundService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "keeper_persistent"
-        private const val RESTART_CHANNEL_ID = "service_keeper_restarts"
         private const val NOTIF_ID = 1
         private const val EXTRA_COUNT = "serviceCount"
-        private const val SERVICES_KEY = "flutter.monitored_services"
         private const val A11Y_KEY = "flutter.a11y_monitored"
         private const val NOTIF_LISTENER_KEY = "flutter.notif_monitored"
         private const val A11Y_NOTIF_OFF_KEY = "flutter.a11y_notif_off"
@@ -88,11 +87,16 @@ class KeeperForegroundService : Service() {
     private var unlockReceiver: android.content.BroadcastReceiver? = null
 
     private val relaunchPollHandler = Handler(Looper.getMainLooper())
+    private var pollCount = 0
     private val relaunchPollRunnable: Runnable = object : Runnable {
         override fun run() {
             // pollPendingRelaunches() does its own cheap-check-then-maybe-spawn-thread.
             // No need to unconditionally spawn a thread every tick here too.
             pollPendingRelaunches()
+            if (++pollCount % 6 == 0) {
+                KeeperGaps.beat(applicationContext)
+                noticeRecovered()
+            }
             relaunchPollHandler.postDelayed(this, RELAUNCH_POLL_INTERVAL_MS)
         }
     }
@@ -120,11 +124,12 @@ class KeeperForegroundService : Service() {
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         startLogcatMonitor()
         checkAccessibilityServices()
-        checkNotificationListeners()
+        checkNotificationListeners(askAndroid = true)
     }
 
     override fun onCreate() {
         super.onCreate()
+        KeeperGaps.onStart(applicationContext)
         languagePreferences.registerOnSharedPreferenceChangeListener(languageListener)
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         startA11yObserver()
@@ -147,7 +152,14 @@ class KeeperForegroundService : Service() {
         refreshLocalizedNotification()
     }
 
+    /** Swiped away from recents, so the next opening is a fresh start. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        KeeperFlutterActivity.splashDue = true
+    }
+
     override fun onDestroy() {
+        KeeperGaps.beat(applicationContext)
         foregroundStarted = false
         languagePreferences.unregisterOnSharedPreferenceChangeListener(languageListener)
         super.onDestroy()
@@ -217,9 +229,7 @@ class KeeperForegroundService : Service() {
                         if (started) "restart method: app launch" else "app relaunch failed"
                     )
                     if (started && service.notifEnabled) {
-                        pendingServiceNotifs.add(getAppName(pkg))
-                        notifDebounceHandler.removeCallbacks(flushServiceNotifs)
-                        notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
+                        queueRestartNotice(pkg)
                     }
                 }
             }
@@ -228,11 +238,34 @@ class KeeperForegroundService : Service() {
         }
     }
 
+    /** Restarts close together share one notification. */
+    private fun queueRestartNotice(pkg: String) {
+        pendingServiceNotifs.add(getAppName(pkg))
+        notifDebounceHandler.removeCallbacks(flushServiceNotifs)
+        notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
+    }
+
     /** Keeps services that the relaunch did not start from opening the app again at every check. */
     private fun checkRelaunched(pkg: String, services: List<PendingRelaunchQueue.Entry>) {
         val running = ShizukuExecutor.runningServices(pkg) ?: return
         services.filter { Pair(pkg, it.serviceClass) !in running }
-            .forEach { RelaunchHolds.relaunchWasUseless(applicationContext, pkg, it.serviceClass) }
+            .forEach {
+                RelaunchHolds.relaunchWasUseless(applicationContext, pkg, it.serviceClass)
+                UnstartableServices.noteFailure(applicationContext, pkg, it.serviceClass, appRestartEnabled = true)
+            }
+    }
+
+    /** A service that was cancelled or given up on is watched again once it is seen running. */
+    private fun noticeRecovered() {
+        val keys = RelaunchHolds.untilRun(applicationContext).filter { mayBeMonitored(it.substringBefore('/')) }
+        if (keys.isEmpty() || !ShizukuExecutor.isReady()) return
+        Thread {
+            for ((pkg, services) in keys.groupBy({ it.substringBefore('/') }, { it.substringAfter('/') })) {
+                val running = ShizukuExecutor.runningServices(pkg) ?: continue
+                services.filter { Pair(pkg, it) in running }
+                    .forEach { RelaunchHolds.onServiceRan(applicationContext, pkg, it) }
+            }
+        }.start()
     }
 
     /** Nothing while media plays, if the user chose to wait for that. */
@@ -257,24 +290,22 @@ class KeeperForegroundService : Service() {
         a11yObserver = null
     }
 
+    private val accessGuard = AccessGuard()
+    private val accessLock = Any()
+
     private fun checkAccessibilityServices() {
         if (!ShizukuExecutor.isReady()) return
-        Thread {
+        // One at a time, or quick changes would each put the same service back.
+        Thread { synchronized(accessLock) {
             try {
                 val current = ShizukuExecutor.exec(
                     "settings get secure enabled_accessibility_services"
-                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@Thread
+                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@synchronized
 
-                val enabledSet = current.split(":").mapNotNull { entry ->
-                    val slash = entry.indexOf('/'); if (slash < 0) return@mapNotNull null
-                    val p = entry.substring(0, slash)
-                    var c = entry.substring(slash + 1)
-                    if (c.startsWith(".")) c = p + c
-                    "$p/$c"
-                }.toSet()
+                val enabledSet = componentsIn(current)
 
                 val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val raw = prefs.getString(A11Y_KEY, null) ?: return@Thread
+                val raw = prefs.getString(A11Y_KEY, null) ?: return@synchronized
                 val arr = JSONArray(raw)
 
                 val notifOffRaw = prefs.getString(A11Y_NOTIF_OFF_KEY, "[]")
@@ -290,16 +321,20 @@ class KeeperForegroundService : Service() {
                     val pkg = key.substring(0, slash)
                     val cls = key.substring(slash + 1)
 
-                    if (!isPackageInstalled(pkg)) {
+                    if (!isInstalled(pkg)) {
                         uninstalledKeys.add(key)
                         continue
                     }
 
                     if (enabledSet.contains("$pkg/$cls")) continue
+                    if (!isServiceAvailable(pkg, cls)) continue // Android would only drop it again
+                    val answer = accessGuard.ask(key, android.os.SystemClock.elapsedRealtime())
+                    if (answer == AccessGuard.Answer.WAIT) continue
 
                     val label = cls.substringAfterLast('.')
                     updated = "$updated:$pkg/$cls"
-                    appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC", "accessibility disabled by system")
+                    appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC",
+                        stoppedNote("accessibility disabled by system", answer))
                     appendAuditEvent(pkg, cls, label, "RESTART_ATTEMPTED", "AUTOMATIC", null)
                     appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", "re-added to enabled_accessibility_services")
                     if (!notifOffSet.contains("$pkg/$cls")) {
@@ -308,17 +343,10 @@ class KeeperForegroundService : Service() {
                 }
 
                 if (updated != current) {
-                    ShizukuExecutor.exec("settings put secure enabled_accessibility_services $updated")
+                    ShizukuExecutor.exec("settings put secure enabled_accessibility_services '$updated'")
                 }
 
-                if (uninstalledKeys.isNotEmpty()) {
-                    val newArr = org.json.JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val k = arr.getString(i)
-                        if (!uninstalledKeys.contains(k)) newArr.put(k)
-                    }
-                    prefs.edit().putString(A11Y_KEY, newArr.toString()).apply()
-                }
+                forgetUninstalled(prefs, A11Y_KEY, arr, uninstalledKeys)
 
                 val a11yDistinct = a11yNotifApps.distinct()
                 when {
@@ -327,32 +355,24 @@ class KeeperForegroundService : Service() {
                     a11yNotifApps.size > 1 -> sendNotification(appString(R.string.app_name), appString(R.string.accessibility_apps_reenabled, a11yDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
-        }.start()
+        } }.start()
     }
 
-    private fun isPackageInstalled(pkg: String): Boolean {
-        return try {
-            applicationContext.packageManager.getApplicationInfo(pkg, 0)
-            true
-        } catch (_: Exception) { false }
+    /** What a "pkg/cls:pkg/.Cls" setting lists, with full class names. */
+    private fun componentsIn(setting: String): Set<String> = setting.split(":").mapNotNull { entry ->
+        val pkg = entry.substringBefore('/', "").ifEmpty { return@mapNotNull null }
+        val cls = entry.substringAfter('/')
+        if (cls.startsWith(".")) "$pkg/$pkg$cls" else "$pkg/$cls"
+    }.toSet()
+
+    private fun forgetUninstalled(prefs: SharedPreferences, key: String, all: JSONArray, gone: List<String>) {
+        if (gone.isEmpty()) return
+        val left = (0 until all.length()).map(all::getString) - gone.toSet()
+        prefs.edit().putString(key, JSONArray(left).toString()).apply()
     }
 
-    private fun isAccessibilityService(pkg: String, cls: String): Boolean {
-        return try {
-            val pm = applicationContext.packageManager
-            val pkgInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(
-                    android.content.pm.PackageManager.GET_SERVICES.toLong()
-                ))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SERVICES)
-            }
-            pkgInfo.services?.any {
-                it.name == cls && it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE"
-            } ?: false
-        } catch (_: Exception) { false }
-    }
+    private fun stoppedNote(reason: String, answer: AccessGuard.Answer): String =
+        if (answer == AccessGuard.Answer.LAST) "$reason; removed again each time, trying again in an hour" else reason
 
     // ── Notification listener guardian ───────────────────────────────────────
 
@@ -371,31 +391,41 @@ class KeeperForegroundService : Service() {
         notifObserver = null
     }
 
-    private fun checkNotificationListeners() {
+    /**
+     * Android keeps its own list of listeners and writes it over the setting, so since 8.1 only
+     * this command really gives access. Writing the setting looked right until the next change.
+     */
+    private fun allowListener(component: String, current: String): Boolean {
+        ShizukuExecutor.exec(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) "cmd notification allow_listener '$component'"
+            else "settings put secure enabled_notification_listeners '$current:$component'"
+        )
+        return (listenersInUse() ?: return true).contains(component)
+    }
+
+    /** The listeners Android really lets in, or null if it did not say. Slow, about a second. */
+    private fun listenersInUse(): Set<String>? =
+        ShizukuExecutor.exec("dumpsys notification")?.let(ShizukuExecutor::parseListeners)
+
+    /** The setting can claim an access that Android does not give, so [askAndroid] once at start. */
+    private fun checkNotificationListeners(askAndroid: Boolean = false) {
         if (!ShizukuExecutor.isReady()) return
-        Thread {
+        Thread { synchronized(accessLock) {
             try {
                 val current = ShizukuExecutor.exec(
                     "settings get secure enabled_notification_listeners"
-                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@Thread
+                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@synchronized
 
-                val enabledSet = current.split(":").mapNotNull { entry ->
-                    val slash = entry.indexOf('/'); if (slash < 0) return@mapNotNull null
-                    val p = entry.substring(0, slash)
-                    var c = entry.substring(slash + 1)
-                    if (c.startsWith(".")) c = p + c
-                    "$p/$c"
-                }.toSet()
+                val enabledSet = (if (askAndroid) listenersInUse() else null) ?: componentsIn(current)
 
                 val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                val raw = prefs.getString(NOTIF_LISTENER_KEY, null) ?: return@Thread
+                val raw = prefs.getString(NOTIF_LISTENER_KEY, null) ?: return@synchronized
                 val arr = JSONArray(raw)
 
                 val nlNotifOffRaw = prefs.getString(NOTIF_LISTENER_NOTIF_OFF_KEY, "[]")
                 val nlNotifOffArr = JSONArray(nlNotifOffRaw)
                 val nlNotifOffSet = (0 until nlNotifOffArr.length()).map { nlNotifOffArr.getString(it) }.toSet()
 
-                var updated = current
                 val notifListenerApps = mutableListOf<String>()
                 val uninstalledKeys = mutableListOf<String>()
                 for (i in 0 until arr.length()) {
@@ -404,35 +434,29 @@ class KeeperForegroundService : Service() {
                     val pkg = key.substring(0, slash)
                     val cls = key.substring(slash + 1)
 
-                    if (!isPackageInstalled(pkg)) {
+                    if (!isInstalled(pkg)) {
                         uninstalledKeys.add(key)
                         continue
                     }
 
                     if (enabledSet.contains("$pkg/$cls")) continue
+                    if (!isServiceAvailable(pkg, cls)) continue // Android would only drop it again
+                    val answer = accessGuard.ask(key, android.os.SystemClock.elapsedRealtime())
+                    if (answer == AccessGuard.Answer.WAIT) continue
 
                     val label = cls.substringAfterLast('.')
-                    updated = "$updated:$pkg/$cls"
-                    appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC", "notification listener disabled by system")
+                    appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC",
+                        stoppedNote("notification listener disabled by system", answer))
                     appendAuditEvent(pkg, cls, label, "RESTART_ATTEMPTED", "AUTOMATIC", null)
-                    appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", "re-added to enabled_notification_listeners")
-                    if (!nlNotifOffSet.contains("$pkg/$cls")) {
+                    val allowed = allowListener("$pkg/$cls", current)
+                    appendAuditEvent(pkg, cls, label, if (allowed) "RESTART_SUCCESS" else "RESTART_FAILED", "AUTOMATIC",
+                        if (allowed) "allowed as a notification listener" else "Android did not accept the listener")
+                    if (allowed && !nlNotifOffSet.contains("$pkg/$cls")) {
                         notifListenerApps.add(getAppName(pkg))
                     }
                 }
 
-                if (updated != current) {
-                    ShizukuExecutor.exec("settings put secure enabled_notification_listeners $updated")
-                }
-
-                if (uninstalledKeys.isNotEmpty()) {
-                    val newArr = org.json.JSONArray()
-                    for (i in 0 until arr.length()) {
-                        val k = arr.getString(i)
-                        if (!uninstalledKeys.contains(k)) newArr.put(k)
-                    }
-                    prefs.edit().putString(NOTIF_LISTENER_KEY, newArr.toString()).apply()
-                }
+                forgetUninstalled(prefs, NOTIF_LISTENER_KEY, arr, uninstalledKeys)
 
                 val nlDistinct = notifListenerApps.distinct()
                 when {
@@ -441,24 +465,7 @@ class KeeperForegroundService : Service() {
                     notifListenerApps.size > 1 -> sendNotification(appString(R.string.app_name), appString(R.string.notification_apps_reenabled, nlDistinct.joinToString(", ")))
                 }
             } catch (_: Exception) {}
-        }.start()
-    }
-
-    private fun isNotificationListener(pkg: String, cls: String): Boolean {
-        return try {
-            val pm = applicationContext.packageManager
-            val pkgInfo = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(pkg, android.content.pm.PackageManager.PackageInfoFlags.of(
-                    android.content.pm.PackageManager.GET_SERVICES.toLong()
-                ))
-            } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SERVICES)
-            }
-            pkgInfo.services?.any {
-                it.name == cls && it.permission == "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-            } ?: false
-        } catch (_: Exception) { false }
+        } }.start()
     }
 
     // ── Logcat service monitor ────────────────────────────────────────────────
@@ -519,8 +526,7 @@ class KeeperForegroundService : Service() {
     private fun handleLogLine(line: String) {
         when (val event = StopLogParser.parse(line)) {
             is StopLogParser.Event.ServiceStopped -> {
-                // It ran until now, so an earlier "Cancel" no longer applies.
-                RelaunchHolds.onServiceRan(applicationContext, event.packageName, event.serviceClass)
+                // No proof that it ran: a force stop logs this for dead services too. See noticeRecovered().
                 triggerRestartForService(event.packageName, event.serviceClass)
             }
             is StopLogParser.Event.ProcessDied -> triggerRestartForPackage(event.packageName)
@@ -585,6 +591,7 @@ class KeeperForegroundService : Service() {
             Thread.sleep(500)
             // Skip if service already recovered on its own
             if (ShizukuExecutor.isServiceRunning(pkg, cls)) return
+            if (UnstartableServices.contains(applicationContext, pkg, cls, appRestartEnabled)) return
 
             appendAuditEvent(pkg, cls, label, "DETECTED_STOPPED", "AUTOMATIC", "logcat")
             appendAuditEvent(pkg, cls, label, "RESTART_ATTEMPTED", "AUTOMATIC", null)
@@ -594,9 +601,7 @@ class KeeperForegroundService : Service() {
             if (result.ok) {
                 appendAuditEvent(pkg, cls, label, "RESTART_SUCCESS", "AUTOMATIC", result.detail)
                 if (notifEnabled) {
-                    pendingServiceNotifs.add(getAppName(pkg))
-                    notifDebounceHandler.removeCallbacks(flushServiceNotifs)
-                    notifDebounceHandler.postDelayed(flushServiceNotifs, 1500)
+                    queueRestartNotice(pkg)
                 }
             } else {
                 appendAuditEvent(pkg, cls, label, "RESTART_FAILED", "AUTOMATIC", result.detail)

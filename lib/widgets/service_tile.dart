@@ -1,463 +1,161 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
 import '../l10n/l10n.dart';
 import '../models/monitored_service.dart';
+import 'action_sheet.dart';
+import 'service_row.dart';
+import 'wavy_progress.dart';
 
-class ServiceTile extends StatefulWidget {
-  final MonitoredService service;
-  final Uint8List? iconBytes;
-  final VoidCallback? onToggle;
-  final VoidCallback? onConfigure;
-  final VoidCallback? onRemove;
-  final VoidCallback? onRestartNow;
-  final VoidCallback? onViewHistory;
-  final VoidCallback? onCheckDue;
-  final VoidCallback? onToggleNotifications;
-  final VoidCallback? onReportIssue;
-  final Color? accentColor;
-  final bool showLeading;
-  final bool globalIntervalEnabled;
-  final int effectiveIntervalMinutes;
-  final bool isRestarting;
-  final DateTime now;
-
+/// A monitored service as a row, with its details and actions in a sheet.
+class ServiceTile extends StatelessWidget {
   const ServiceTile({
     super.key,
     required this.service,
-    this.iconBytes,
-    this.onToggle,
-    this.onConfigure,
-    this.onRemove,
-    this.onRestartNow,
-    this.onViewHistory,
-    this.onCheckDue,
-    this.onToggleNotifications,
-    this.onReportIssue,
-    this.accentColor,
-    this.showLeading = true,
-    this.globalIntervalEnabled = true,
-    this.effectiveIntervalMinutes = 15,
-    this.isRestarting = false,
+    required this.title,
     required this.now,
+    required this.intervalMinutes,
+    required this.checksOn,
+    required this.isRestarting,
+    required this.onToggle,
+    required this.onAction,
+    required this.onSelect,
+    this.selected,
+    this.accentColor,
   });
 
-  @override
-  State<ServiceTile> createState() => _ServiceTileState();
-}
+  final MonitoredService service;
+  final String title;
+  final DateTime now;
+  final int intervalMinutes;
 
-class _ServiceTileState extends State<ServiceTile> {
-  bool _checkTriggered = false;
+  /// Scheduled checks are on.
+  final bool checksOn;
+  final bool isRestarting;
+  final VoidCallback onToggle;
 
-  @override
-  void initState() {
-    super.initState();
-    _maybeTriggerDueCheck();
+  /// "configure", "restart", "history", "alerts", "report" or "remove".
+  final void Function(String action) onAction;
+  final VoidCallback onSelect;
+
+  /// Null outside selection mode.
+  final bool? selected;
+  final Color? accentColor;
+
+  String _ago(BuildContext context, DateTime at) {
+    final l10n = context.l10n;
+    final d = now.difference(at);
+    if (d.inMinutes < 1) return l10n.justNow;
+    if (d.inMinutes < 60) return l10n.minutesAgo('${d.inMinutes}');
+    if (d.inHours < 24) return l10n.hoursAgo('${d.inHours}');
+    return l10n.daysAgo('${d.inDays}');
   }
 
-  @override
-  void didUpdateWidget(ServiceTile old) {
-    super.didUpdateWidget(old);
-    if (old.service.lastChecked != widget.service.lastChecked ||
-        old.effectiveIntervalMinutes != widget.effectiveIntervalMinutes ||
-        old.globalIntervalEnabled != widget.globalIntervalEnabled ||
-        old.service.enabled != widget.service.enabled) {
-      _checkTriggered = false;
-    }
-    _maybeTriggerDueCheck();
-  }
-
-  void _maybeTriggerDueCheck() {
-    if (!widget.globalIntervalEnabled || !widget.service.enabled) return;
-    if (widget.service.lastChecked == null) return;
-    if (_progressValue(widget.now) <= 0 && !_checkTriggered) {
-      _checkTriggered = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        widget.onCheckDue?.call();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
-  Color _statusColor(BuildContext context) {
-    if (widget.isRestarting) return Colors.orange;
-    return switch (widget.service.state) {
-      ServiceState.running => Colors.green,
-      ServiceState.crashed => Colors.red,
-      ServiceState.stopped || ServiceState.unknown => Colors.grey,
-    };
-  }
-
-  String _statusLabel() {
-    if (widget.isRestarting) return context.l10n.restarting;
-    return switch (widget.service.state) {
-      ServiceState.running => context.l10n.running,
-      ServiceState.crashed => context.l10n.notRunning,
-      ServiceState.stopped => context.l10n.disabled,
-      ServiceState.unknown => context.l10n.unknown,
-    };
-  }
-
-  String _intervalLabel() {
-    final minutes = widget.effectiveIntervalMinutes;
-    final suffix =
-        widget.service.customIntervalMinutes != null ? context.l10n.custom : '';
-    if (minutes < 60)
-      return context.l10n
-          .everyMinutes((minutes).toString(), (suffix).toString());
-    return context.l10n
-        .everyHours((minutes ~/ 60).toString(), (suffix).toString());
-  }
-
-  double _progressValue(DateTime now) {
-    if (!widget.service.enabled) return 0;
-    if (widget.service.lastChecked == null) return 1;
-    final elapsed = now.difference(widget.service.lastChecked!);
-    final interval = Duration(minutes: widget.effectiveIntervalMinutes);
-    final remaining = interval - elapsed;
-    if (remaining.inSeconds <= 0) return 0;
-    return remaining.inSeconds / interval.inSeconds;
-  }
-
-  String _nextCheckLabel(DateTime now) {
-    if (!widget.service.enabled) return '';
-    if (widget.service.lastChecked == null)
-      return context.l10n.pendingFirstCheck;
-    final elapsed = now.difference(widget.service.lastChecked!);
-    final remaining =
-        Duration(minutes: widget.effectiveIntervalMinutes) - elapsed;
-    if (remaining.inSeconds <= 0) return context.l10n.checkPending;
-    final m = remaining.inMinutes;
-    final s = remaining.inSeconds % 60;
-    if (m >= 60)
-      return context.l10n
-          .nextCheckHoursMinutes((m ~/ 60).toString(), (m % 60).toString());
-    if (m > 0)
-      return context.l10n
-          .nextCheckMinutesSeconds((m).toString(), (s).toString());
-    return context.l10n.nextCheckSeconds((s).toString());
-  }
+  String _state(BuildContext context) => isRestarting
+      ? context.l10n.restarting
+      : switch (service.state) {
+          ServiceState.running => context.l10n.running,
+          ServiceState.crashed => context.l10n.notRunning,
+          ServiceState.stopped => context.l10n.sectionOff,
+          ServiceState.unknown => context.l10n.unknown,
+          ServiceState.unstartable => context.l10n.unstartable,
+        };
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final statusColor = _statusColor(context);
-    final progress = _progressValue(widget.now);
-    final nextLabel =
-        widget.globalIntervalEnabled ? _nextCheckLabel(widget.now) : '';
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (widget.showLeading) ...[
-                Stack(
-                  children: [
-                    widget.iconBytes != null
-                        ? CircleAvatar(
-                            backgroundImage: MemoryImage(widget.iconBytes!),
-                            backgroundColor: Colors.transparent,
-                          )
-                        : CircleAvatar(
-                            backgroundColor: theme.colorScheme.primaryContainer,
-                            child: Text(
-                              widget.service.displayLabel.isNotEmpty
-                                  ? widget.service.displayLabel[0].toUpperCase()
-                                  : '?',
-                              style: TextStyle(
-                                  color: theme.colorScheme.onPrimaryContainer),
-                            ),
-                          ),
-                    Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: statusColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: theme.colorScheme.surface, width: 2),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 16),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.service.displayLabel,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.service.serviceClass,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: 11,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(children: [
-                      if (widget.globalIntervalEnabled) ...[
-                        Icon(Icons.schedule,
-                            size: 12, color: theme.colorScheme.primary),
-                        const SizedBox(width: 4),
-                        Text(
-                          _intervalLabel(),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: widget.service.customIntervalMinutes != null
-                                ? theme.colorScheme.tertiary
-                                : theme.colorScheme.primary,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          _statusLabel(),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: statusColor,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        widget.service.notificationsEnabled
-                            ? Icons.notifications
-                            : Icons.notifications_off,
-                        size: 16,
-                        color: widget.service.notificationsEnabled
-                            ? (widget.accentColor ?? theme.colorScheme.primary)
-                            : theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.45),
-                      ),
-                      if (widget.service.appRestartEnabled) ...[
-                        const SizedBox(width: 5),
-                        Icon(
-                          Icons.open_in_browser,
-                          semanticLabel: context.l10n.appRestartEnabled,
-                          size: 16,
-                          color: theme.colorScheme.onSurfaceVariant
-                              .withValues(alpha: 0.6),
-                        ),
-                      ],
-                    ]),
-                    if (widget.service.lastChecked != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        context.l10n.lastChecked(
-                            (_formatTime(widget.service.lastChecked!))
-                                .toString()),
-                        style:
-                            theme.textTheme.bodySmall?.copyWith(fontSize: 10),
-                      ),
-                    ],
-                    if (widget.service.lastRestarted != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        context.l10n.lastRestarted(
-                            (_formatTime(widget.service.lastRestarted!))
-                                .toString()),
-                        style:
-                            theme.textTheme.bodySmall?.copyWith(fontSize: 10),
-                      ),
-                    ],
-                    if (nextLabel.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        nextLabel,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 10,
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                    if (widget.service.state == ServiceState.crashed &&
-                        !widget.service.appRestartEnabled) ...[
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Icon(Icons.info_outline,
-                              size: 11,
-                              color: theme.colorScheme.error
-                                  .withValues(alpha: 0.8)),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              context.l10n.recoverServiceHint,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                fontSize: 10,
-                                color: theme.colorScheme.error
-                                    .withValues(alpha: 0.8),
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Transform.scale(
-                    scale: 0.75,
-                    alignment: Alignment.centerRight,
-                    child: Switch(
-                      value: widget.service.enabled,
-                      onChanged: widget.onToggle != null
-                          ? (_) => widget.onToggle!()
-                          : null,
-                      thumbColor: widget.accentColor == null
-                          ? null
-                          : WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return ThemeData.estimateBrightnessForColor(
-                                            widget.accentColor!) ==
-                                        Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87;
-                              }
-                              return null;
-                            }),
-                      trackColor: widget.accentColor == null
-                          ? null
-                          : WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return widget.accentColor;
-                              }
-                              return null;
-                            }),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'configure') widget.onConfigure?.call();
-                      if (v == 'restart') widget.onRestartNow?.call();
-                      if (v == 'history') widget.onViewHistory?.call();
-                      if (v == 'toggle_notifications')
-                        widget.onToggleNotifications?.call();
-                      if (v == 'report_issue') widget.onReportIssue?.call();
-                      if (v == 'remove') widget.onRemove?.call();
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                          value: 'configure',
-                          child: Text(context.l10n.configure)),
-                      PopupMenuItem(
-                          value: 'restart',
-                          child: Text(context.l10n.restartNow)),
-                      PopupMenuItem(
-                          value: 'history',
-                          child: Text(context.l10n.viewHistory)),
-                      PopupMenuItem(
-                        value: 'toggle_notifications',
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(context.l10n.notifications),
-                            IgnorePointer(
-                              child: Transform.scale(
-                                scale: 0.8,
-                                alignment: Alignment.centerRight,
-                                child: Switch(
-                                  value: widget.service.notificationsEnabled,
-                                  onChanged: (_) {},
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuDivider(),
-                      PopupMenuItem(
-                        value: 'report_issue',
-                        child: Row(
-                          children: [
-                            Icon(Icons.bug_report_outlined, size: 16),
-                            SizedBox(width: 8),
-                            Text(context.l10n.reportIssue),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem(
-                          value: 'remove',
-                          child: Text(context.l10n.remove,
-                              style: TextStyle(color: Colors.red))),
-                    ],
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (widget.globalIntervalEnabled && widget.service.enabled)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: progress),
-              duration: const Duration(milliseconds: 350),
-              curve: Curves.easeOutCubic,
-              builder: (context, animatedProgress, _) {
-                final baseColor =
-                    widget.accentColor ?? theme.colorScheme.primary;
-                final activeColor = animatedProgress < 0.15
-                    ? theme.colorScheme.error
-                    : animatedProgress < 0.35
-                        ? theme.colorScheme.tertiary
-                        : baseColor;
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: animatedProgress,
-                    minHeight: 6,
-                    backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                    color: activeColor,
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
+    final cs = Theme.of(context).colorScheme;
+    final checked = service.lastChecked;
+    return ServiceRow(
+      title: title,
+      status: [
+        _state(context),
+        if (service.enabled && checked != null && !isRestarting)
+          context.l10n.rowChecked(_ago(context, checked)),
+      ].join(' · '),
+      color: isRestarting
+          ? cs.tertiary
+          : switch (service.state) {
+              ServiceState.running => cs.primary,
+              ServiceState.crashed => cs.error,
+              _ => cs.outline,
+            },
+      on: service.enabled,
+      busy: isRestarting,
+      selected: selected,
+      accent: accentColor,
+      onToggle: selected == null ? onToggle : null,
+      onTap: selected == null ? () => _open(context) : onSelect,
+      onLongPress: selected == null ? onSelect : null,
     );
   }
 
-  String _formatTime(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 1) return context.l10n.justNow;
-    if (diff.inMinutes < 60)
-      return context.l10n.minutesAgo((diff.inMinutes).toString());
-    if (diff.inHours < 24)
-      return context.l10n.hoursAgo((diff.inHours).toString());
-    return context.l10n.daysAgo((diff.inDays).toString());
+  Future<void> _open(BuildContext context) async {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final alerts = service.notificationsEnabled;
+    final checked = service.lastChecked;
+    final restarted = service.lastRestarted;
+    final custom = service.customIntervalMinutes != null ? l10n.custom : '';
+    final every = intervalMinutes < 60
+        ? l10n.everyMinutes('$intervalMinutes', custom)
+        : l10n.everyHours('${intervalMinutes ~/ 60}', custom);
+    final total = Duration(minutes: intervalMinutes);
+    final left =
+        checked == null ? total : total - DateTime.now().difference(checked);
+    final small = theme.textTheme.bodySmall
+        ?.copyWith(fontSize: 13, height: 1.5, color: cs.onSurfaceVariant);
+
+    final choice = await showActionSheet(
+      context,
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.textTheme.titleLarge),
+          const SizedBox(height: 2),
+          Text(service.serviceClass, style: small),
+          const SizedBox(height: 8),
+          Text(_state(context),
+              style: small?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: switch (service.state) {
+                    ServiceState.crashed => cs.error,
+                    ServiceState.unstartable => cs.onSurfaceVariant,
+                    _ => cs.primary,
+                  })),
+          if (service.state == ServiceState.unstartable)
+            Text(l10n.unstartableHint, style: small),
+          if (checked != null)
+            Text(l10n.lastChecked(_ago(context, checked)), style: small),
+          if (restarted != null)
+            Text(l10n.lastRestarted(_ago(context, restarted)), style: small),
+          if (service.appRestartEnabled)
+            Text(l10n.appRestartEnabled, style: small)
+          else if (service.state == ServiceState.crashed ||
+              service.state == ServiceState.unstartable)
+            Text(l10n.recoverServiceHint, style: small),
+          if (checksOn && service.enabled) ...[
+            Text(every, style: small),
+            const SizedBox(height: 8),
+            WavyProgress(
+              value: left.inSeconds / total.inSeconds,
+              color: cs.primary,
+              track: cs.surfaceContainerHighest,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        SheetAction('restart', Icons.restart_alt, l10n.restartNow),
+        SheetAction('history', Icons.history, l10n.viewHistory),
+        SheetAction(
+            'alerts',
+            alerts ? Icons.notifications_off_outlined : Icons.notifications,
+            alerts ? l10n.alertsOff : l10n.alertsOn),
+        SheetAction('configure', Icons.tune_outlined, l10n.configure),
+        SheetAction('report', Icons.bug_report_outlined, l10n.reportIssue),
+        SheetAction('remove', Icons.delete_outline, l10n.remove, danger: true),
+      ],
+    );
+    if (choice != null) onAction(choice);
   }
 }

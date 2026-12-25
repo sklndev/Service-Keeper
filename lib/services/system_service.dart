@@ -3,6 +3,27 @@ import 'package:flutter/services.dart';
 class SystemService {
   static const _channel = MethodChannel('me.skln.servicekeeper/shizuku');
 
+  /// Whether this opening is a fresh start. Asking uses it up.
+  Future<bool> takeSplash() async {
+    try {
+      return await _channel.invokeMethod<bool>('takeSplash') ?? true;
+    } on PlatformException {
+      return true;
+    }
+  }
+
+  /// Services only their own app can start, as "package/class", with whether
+  /// opening that app failed as well.
+  Future<Map<String, bool>> unstartableServices() async {
+    try {
+      return await _channel
+              .invokeMapMethod<String, bool>('unstartableServices') ??
+          {};
+    } on PlatformException {
+      return {};
+    }
+  }
+
   Future<bool> isBatteryOptimizationExempt() async {
     try {
       return await _channel.invokeMethod<bool>('isBatteryOptimizationExempt') ??
@@ -164,6 +185,9 @@ class SystemService {
       return false;
     }
   }
+
+  Future<void> openNotificationSettings() =>
+      _channel.invokeMethod('openNotificationSettings');
 
   Future<void> postShizukuOfflineNotification() async {
     try {

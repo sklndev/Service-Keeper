@@ -13,10 +13,19 @@ import io.flutter.plugin.common.MethodChannel
 import rikka.shizuku.Shizuku
 
 class KeeperFlutterActivity : FlutterActivity() {
-    private val channel = "me.skln.servicekeeper/shizuku"
-    private val shizukuPermCode = 1001
+    companion object {
+        /** True in a new process and after the app was swiped away. Outlives the activity. */
+        @Volatile var splashDue = true
+    }
+
+    /** Back leaves the app open in recents, so coming back does not start it all over. */
+    override fun popSystemNavigator(): Boolean = moveTaskToBack(true)
+
     private val notifPermCode = 1002
     private var pendingNotifResult: MethodChannel.Result? = null
+    private val folderCode = 1003
+    private val iconThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var pendingFolder: Pair<String, MethodChannel.Result>? = null
 
     private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { _, result ->
         // Permission result handled; Flutter side will re-check via checkPermission
@@ -29,7 +38,7 @@ class KeeperFlutterActivity : FlutterActivity() {
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            channel
+            DartWorker.CHANNEL
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "execCommand" -> {
@@ -63,6 +72,23 @@ class KeeperFlutterActivity : FlutterActivity() {
                     )
                     PendingRelaunchQueue.enqueue(applicationContext, service)
                     result.success(null)
+                }
+                "unstartableServices" -> Thread {
+                    val all = UnstartableServices.all(applicationContext)
+                    runOnUiThread { result.success(all) }
+                }.start()
+                "noteFailedStart" -> Thread {
+                    val unstartable = UnstartableServices.noteFailure(
+                        applicationContext,
+                        call.argument<String>("packageName").orEmpty(),
+                        call.argument<String>("serviceClass").orEmpty(),
+                        call.argument<Boolean>("appRestartEnabled") ?: false
+                    )
+                    runOnUiThread { result.success(unstartable) }
+                }.start()
+                "takeSplash" -> {
+                    result.success(splashDue)
+                    splashDue = false
                 }
                 "isOldAppInstalled" -> result.success(OldAppMigration.isOldAppInstalled(this))
                 "importLabel" -> result.success(getString(R.string.import_into_new_app))
@@ -126,24 +152,11 @@ class KeeperFlutterActivity : FlutterActivity() {
                     } catch (e: Exception) { result.success(null) }
                 }
                 "getAppIcon" -> {
-                    val pkgName = call.argument<String>("packageName")
-                    if (pkgName == null) {
-                        result.error("INVALID_ARGS", "packageName required", null)
-                        return@setMethodCallHandler
-                    }
-                    try {
-                        val drawable = packageManager.getApplicationIcon(pkgName)
-                        val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 48
-                        val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 48
-                        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-                        val canvas = android.graphics.Canvas(bmp)
-                        drawable.setBounds(0, 0, w, h)
-                        drawable.draw(canvas)
-                        val stream = java.io.ByteArrayOutputStream()
-                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, stream)
-                        result.success(stream.toByteArray())
-                    } catch (e: Exception) {
-                        result.success(null)
+                    val pkgName = call.argument<String>("packageName").orEmpty()
+                    // Off the main thread: the app lists ask for many of these.
+                    iconThread.execute {
+                        val png = try { iconPng(pkgName) } catch (_: Exception) { null }
+                        runOnUiThread { result.success(png) }
                     }
                 }
                 "getForceStop" -> Thread {
@@ -219,8 +232,8 @@ class KeeperFlutterActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "runMonitorNowForAll" -> {
-                    val prefs = applicationContext.getSharedPreferences("FlutterSharedPreferences", MODE_PRIVATE)
-                    val raw = prefs.getString("flutter.monitored_services", null)
+                    val prefs = applicationContext.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    val raw = prefs.getString(SERVICES_KEY, null)
                     if (raw == null) {
                         result.success(0)
                         return@setMethodCallHandler
@@ -287,7 +300,7 @@ class KeeperFlutterActivity : FlutterActivity() {
                 }
                 "postShizukuOfflineNotification" -> {
                     val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-                    val channelId = "service_keeper_restarts"
+                    val channelId = RESTART_CHANNEL_ID
                     val ch = android.app.NotificationChannel(
                         channelId, appString(R.string.service_restarts), android.app.NotificationManager.IMPORTANCE_DEFAULT
                     )
@@ -353,8 +366,37 @@ class KeeperFlutterActivity : FlutterActivity() {
                     try { startActivity(intent) } catch (e: Exception) { startActivity(fallback) }
                     result.success(null)
                 }
-                else -> result.notImplemented()
+                "pickBackupFolder" -> {
+                    pendingFolder?.second?.success(false)
+                    pendingFolder = call.argument<String>("target").orEmpty() to result
+                    try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), folderCode)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        pendingFolder = null
+                        result.error("NO_PICKER", "This device has no folder picker", null)
+                    }
+                }
+                else -> if (!KeeperTools.handle(applicationContext, call, result)) result.notImplemented()
             }
+        }
+    }
+
+    @Deprecated("FlutterActivity is not a ComponentActivity, so there is no newer way")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != folderCode) {
+            @Suppress("DEPRECATION")
+            return super.onActivityResult(requestCode, resultCode, data)
+        }
+        val (target, result) = pendingFolder ?: return
+        pendingFolder = null
+        val tree = data?.data
+        if (resultCode != RESULT_OK || tree == null) return result.success(false)
+        try {
+            BackupFolders.set(applicationContext, target, tree)
+            result.success(true)
+        } catch (e: SecurityException) {
+            result.error("NO_ACCESS", e.message, null)
         }
     }
 
@@ -372,8 +414,21 @@ class KeeperFlutterActivity : FlutterActivity() {
         }
     }
 
+    /** Some apps ship icons many times larger than any place that shows them. */
+    private fun iconPng(pkg: String): ByteArray {
+        val drawable = packageManager.getApplicationIcon(pkg)
+        val size = 144
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        return java.io.ByteArrayOutputStream().also {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        iconThread.shutdown()
         Shizuku.removeRequestPermissionResultListener(shizukuPermListener)
     }
 }

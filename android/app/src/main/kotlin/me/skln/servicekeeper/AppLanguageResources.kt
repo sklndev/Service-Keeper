@@ -10,7 +10,7 @@ internal const val APP_LANGUAGE_KEY = "flutter.app_language"
 
 /** Resolve notifications from the same persisted setting as the Flutter UI. */
 internal fun Context.appLanguageResources(): Resources {
-    val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+    val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     val locale = when (prefs.getString(APP_LANGUAGE_KEY, null)) {
         "en" -> Locale.ENGLISH
         "zh" -> Locale.SIMPLIFIED_CHINESE

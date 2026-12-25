@@ -1,0 +1,42 @@
+import 'audit_event.dart';
+import 'monitored_service.dart';
+
+/// What the watch says, most urgent first.
+enum WatchState { notWatching, empty, off, stopped, checking, allRunning }
+
+WatchState watchState(List<MonitoredService> services, {required bool ready}) {
+  if (!ready) return WatchState.notWatching;
+  if (services.isEmpty) return WatchState.empty;
+  final enabled = services.where((s) => s.enabled);
+  if (enabled.isEmpty) return WatchState.off;
+  if (enabled.any((s) => s.state == ServiceState.crashed)) {
+    return WatchState.stopped;
+  }
+  if (enabled.every((s) => s.state == ServiceState.unknown)) {
+    return WatchState.checking;
+  }
+  return WatchState.allRunning;
+}
+
+/// Quarter hours on a 24-hour clock face.
+const clockSlotCount = 96;
+
+int clockSlot(DateTime time) => time.hour * 4 + time.minute ~/ 15;
+
+/// The start of the 24 hours that end with the quarter hour of [now]. Whole
+/// slots only, or yesterday's share of this quarter hour would read as new.
+DateTime clockStart(DateTime now) =>
+    DateTime(now.year, now.month, now.day, now.hour, now.minute ~/ 15 * 15)
+        .subtract(const Duration(hours: 23, minutes: 45));
+
+/// Restarts from the 24 h up to [now], by quarter hour of the day.
+List<List<AuditEvent>> clockSlots(Iterable<AuditEvent> events, DateTime now) {
+  final slots = List.generate(clockSlotCount, (_) => <AuditEvent>[]);
+  final from = clockStart(now);
+  for (final event in events) {
+    if (!event.timestamp.isBefore(from) && !event.timestamp.isAfter(now)) {
+      slots[clockSlot(event.timestamp)].add(event);
+    }
+  }
+  return slots;
+}

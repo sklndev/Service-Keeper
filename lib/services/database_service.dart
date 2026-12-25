@@ -140,6 +140,27 @@ class DatabaseService {
     return rows.map(AuditEvent.fromMap).toList();
   }
 
+  /// Restarts since [since], including ones the native side has queued but the
+  /// app hasn't imported yet. Reading leaves the queue alone.
+  Future<List<AuditEvent>> restartsSince(DateTime since) async {
+    final d = await db;
+    final from = since.toIso8601String();
+    const types = ['RESTART_SUCCESS', 'RESTART_FAILED'];
+    final rows = await d.query(
+      'audit_log',
+      where: 'timestamp >= ? AND event_type IN (?, ?)',
+      whereArgs: [from, ...types],
+    );
+    final queued =
+        await readPendingEvents(await SharedPreferences.getInstance());
+    return [
+      ...rows,
+      ...queued.where((row) =>
+          types.contains(row['event_type']) &&
+          (row['timestamp'] as String).compareTo(from) >= 0),
+    ].map(AuditEvent.fromMap).toList();
+  }
+
   Future<List<AuditEvent>> getAllEvents() async {
     final d = await db;
     final rows = await d.query('audit_log', orderBy: 'timestamp ASC');
@@ -162,12 +183,24 @@ class DatabaseService {
   // Backups read the whole log in one block, so it must stay bounded (#11).
   static const _maxEvents = 10000;
 
+  static const historyDaysKey = 'history_days';
+
+  /// Deletes history older than [days]. 0 keeps everything.
+  Future<void> dropOldEvents(int days) async {
+    if (days <= 0) return;
+    final d = await db;
+    await d.delete('audit_log', where: 'timestamp < ?', whereArgs: [
+      DateTime.now().subtract(Duration(days: days)).toIso8601String()
+    ]);
+  }
+
   /// Import pending events written by the native side into the audit_log table,
   /// then clear the queue from SharedPreferences.
   Future<void> importPendingEvents() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final rows = await readPendingEvents(prefs);
+      await dropOldEvents(prefs.getInt(historyDaysKey) ?? 0);
       if (rows.isEmpty) return;
       final d = await db;
       await d.transaction((txn) async {

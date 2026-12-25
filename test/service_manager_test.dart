@@ -11,7 +11,8 @@ const _live =
 
 /// Direct starts fail; [_startAction] (if any) is the broadcast that starts the service.
 class _FakeShizuku extends ShizukuService {
-  _FakeShizuku(this._startAction);
+  _FakeShizuku(this._startAction, {this.hopeless = false});
+  final bool hopeless;
   final String? _startAction;
   final commands = <String>[];
   final relaunched = <String>[];
@@ -39,6 +40,9 @@ class _FakeShizuku extends ShizukuService {
     relaunched.add(packageName);
     return true;
   }
+
+  @override
+  Future<bool> noteFailedStart(MonitoredService service) async => hopeless;
 
   @override
   Future<void> queueRelaunch(MonitoredService service) async {
@@ -80,6 +84,14 @@ void main() {
     expect(shizuku.relaunched, [_pkg]);
     expect(shizuku.commands.where((c) => c.startsWith('am broadcast')),
         hasLength(2));
+  });
+
+  test('no relaunch is queued for a service only its app can start', () async {
+    final shizuku = _FakeShizuku(null, hopeless: true);
+    expect(
+        await ServiceManager(shizuku).startService(_service(), automatic: true),
+        (false, ServiceManager.onlyOwnApp));
+    expect(shizuku.queued, isEmpty);
   });
 
   test('an automatic restart queues the app launch, a manual one does not',

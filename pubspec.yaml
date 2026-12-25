@@ -5,7 +5,7 @@ version: 1.1.5+10
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
-  flutter: ">=3.10.0"
+  flutter: ">=3.50.0"
 
 dependencies:
   flutter:
@@ -54,6 +54,7 @@ dependencies:
   cupertino_icons: ^1.0.2
   animated_toggle_switch: ^0.8.7
   flex_color_scheme: ^8.2.0
+  motor: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +71,9 @@ dependency_overrides:
 flutter:
   generate: true
   uses-material-design: true
+  shaders:
+    - shaders/liquid_glass.frag
+    - shaders/edge_blur.frag
   assets:
     - lib/assets/logo-white-no-bg.png
     - lib/assets/logo-no-bg.png

@@ -1,9 +1,18 @@
+import 'dart:math' as math;
+import '../look.dart';
 import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/monitored_service.dart';
 import '../services/service_manager.dart';
 import '../services/app_info_service.dart';
+import '../widgets/app_group_card.dart';
+import '../widgets/expressive_loader.dart';
+import '../widgets/info_tip.dart';
+import '../widgets/run_card.dart';
+import '../widgets/section_label.dart';
+import '../widgets/surfaces.dart';
+import '../widgets/wash_page.dart';
 
 class _Section {
   final String appName;
@@ -45,7 +54,8 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
   List<RunningService> _allServices = [];
   List<_Section> _monitoredSections = [];
   List<_Section> _unmonitoredSections = [];
-  Map<String, Uint8List?> _iconCache = {};
+  final _iconCache = <String, Uint8List>{};
+  final _iconsAsked = <String>{};
   final _addedThisSession = <String>{};
 
   bool _loading = true;
@@ -53,6 +63,10 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
   String _query = '';
   bool _filterRunning = false;
   bool _filterAppOwned = false;
+
+  /// Apps opened or closed by hand, and groups folded away.
+  final _toggled = <String>{};
+  final _folded = <String>{};
   late final TextEditingController _searchController;
 
   @override
@@ -81,7 +95,6 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
         _buildSections();
         _loading = false;
       });
-      _fetchIcons(list);
     } catch (e) {
       setState(() {
         _error = e.toString();
@@ -90,14 +103,13 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
     }
   }
 
-  Future<void> _fetchIcons(List<RunningService> services) async {
-    final packages = services.map((s) => s.packageName).toSet();
-    final icons = await Future.wait(
-      packages
-          .map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
-    );
-    if (mounted) {
-      setState(() => _iconCache = {..._iconCache, ...Map.fromEntries(icons)});
+  /// Called for each row as it scrolls in. All of them at once, with hundreds of
+  /// apps, made this screen stutter (#10).
+  Future<void> _fetchIcon(String packageName) async {
+    if (!_iconsAsked.add(packageName)) return;
+    final icon = await _appInfo.getAppIcon(packageName);
+    if (mounted && icon != null) {
+      setState(() => _iconCache[packageName] = icon);
     }
   }
 
@@ -194,273 +206,267 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
     return s.serviceClass.split('.').last;
   }
 
-  Widget _buildAvatar(String packageName, {double radius = 18}) {
+  Widget _avatar(String packageName) {
+    final cs = Theme.of(context).colorScheme;
+    _fetchIcon(packageName);
     final bytes = _iconCache[packageName];
-    if (bytes != null) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundImage: MemoryImage(bytes),
-        backgroundColor: Colors.transparent,
-      );
-    }
     return CircleAvatar(
-      radius: radius,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: Text(
-        packageName.isNotEmpty
-            ? packageName.split('.').last[0].toUpperCase()
-            : '?',
-        style: TextStyle(
-          fontSize: radius * 0.75,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
+      radius: 20,
+      backgroundImage: bytes == null ? null : MemoryImage(bytes),
+      backgroundColor:
+          bytes == null ? cs.surfaceContainerHighest : Colors.transparent,
+      child: bytes != null
+          ? null
+          : Text(
+              packageName.split('.').last.characters.first.toUpperCase(),
+              style: TextStyle(color: cs.onSurfaceVariant),
+            ),
     );
   }
 
-  Widget _badge(String label, Color bg, Color fg) => Container(
-        margin: const EdgeInsets.only(right: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        decoration:
-            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(4)),
-        child: Text(label,
-            style: TextStyle(
-                color: fg, fontSize: 10, fontWeight: FontWeight.bold)),
-      );
+  /// Searching or filtering opens every app, to show what matched.
+  bool _isOpen(_Section s) =>
+      (_query.isNotEmpty || _filterRunning) != _toggled.contains(_keyOf(s));
+
+  String _keyOf(_Section s) => '${s.packageName}${s.isMonitoredGroup}';
+
+  void _filter(VoidCallback change) => setState(() {
+        change();
+        _toggled.clear();
+        _buildSections();
+      });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final monCount =
-        _monitoredSections.fold(0, (n, s) => n + s.services.length);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(context.l10n.selectService),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: context.l10n.refreshServices,
-            onPressed: _loading ? null : _load,
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: context.l10n.searchAppPackageOrService,
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                isDense: true,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none),
+    final l10n = context.l10n;
+    final surfaces = Surfaces.of(context);
+    return WashPage(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(l10n.selectService),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: l10n.refreshServices,
+              onPressed: _loading ? null : _load,
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(60),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: l10n.searchAppPackageOrService,
+                  prefixIcon: const Icon(Icons.search),
+                  isDense: true,
+                  // The older styles only draw a line under it.
+                  filled: !surfaces.style.isOld,
+                  border: surfaces.style.isOld
+                      ? null
+                      : OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(surfaces.button),
+                          borderSide: BorderSide.none),
+                ),
+                onChanged: (v) => _filter(() => _query = v),
               ),
-              onChanged: (v) => setState(() {
-                _query = v;
-                _buildSections();
-              }),
             ),
           ),
         ),
+        body: _loading
+            ? const Center(child: ExpressiveLoader(size: 48))
+            : _error != null
+                ? _failed(l10n)
+                : _list(l10n),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.error_outline,
-                        size: 48, color: Colors.red),
-                    const SizedBox(height: 12),
-                    Text(context.l10n.loadingServicesFailed(_error!)),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                        onPressed: _load, child: Text(context.l10n.retry)),
-                  ]),
-                )
-              : Column(
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      child: Row(children: [
-                        FilterChip(
-                          label: Text(context.l10n.runningOnly),
-                          selected: _filterRunning,
-                          showCheckmark: false,
-                          avatar: Icon(
-                            Icons.play_circle_outline,
-                            size: 16,
-                            color: _filterRunning
-                                ? cs.onSecondaryContainer
-                                : cs.onSurfaceVariant,
-                          ),
-                          onSelected: (v) => setState(() {
-                            _filterRunning = v;
-                            _buildSections();
-                          }),
-                        ),
-                        const SizedBox(width: 8),
-                        FilterChip(
-                          label: Text(context.l10n.appServicesOnly),
-                          selected: _filterAppOwned,
-                          showCheckmark: false,
-                          avatar: Icon(
-                            Icons.star_outline,
-                            size: 16,
-                            color: _filterAppOwned
-                                ? cs.onSecondaryContainer
-                                : cs.onSurfaceVariant,
-                          ),
-                          onSelected: (v) => setState(() {
-                            _filterAppOwned = v;
-                            _buildSections();
-                          }),
-                        ),
-                      ]),
-                    ),
-                    Container(
-                      width: double.infinity,
-                      color: cs.primaryContainer.withValues(alpha: 0.4),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 6),
-                      child: Row(children: [
-                        Icon(Icons.info_outline,
-                            size: 13, color: cs.onPrimaryContainer),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            context.l10n.appServiceInfo,
-                            style: TextStyle(
-                                fontSize: 11, color: cs.onPrimaryContainer),
-                          ),
-                        ),
-                      ]),
-                    ),
-                    Expanded(
-                      child: (_monitoredSections.isEmpty &&
-                              _unmonitoredSections.isEmpty)
-                          ? Center(
-                              child: Text(_allServices.isEmpty
-                                  ? context.l10n.noServicesDetected
-                                  : context.l10n.noMatchingServices))
-                          : ListView(
-                              children: [
-                                if (_monitoredSections.isNotEmpty)
-                                  ExpansionTile(
-                                    initiallyExpanded: false,
-                                    title: Text(
-                                      context.l10n
-                                          .monitored((monCount).toString()),
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14),
-                                    ),
-                                    leading: Icon(Icons.check_circle,
-                                        color: cs.primary),
-                                    children: _monitoredSections
-                                        .map(_buildSectionTile)
-                                        .toList(),
-                                  ),
-                                if (_unmonitoredSections.isNotEmpty)
-                                  ExpansionTile(
-                                    initiallyExpanded: true,
-                                    title: Text(
-                                      context.l10n.available,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 14),
-                                    ),
-                                    leading: Icon(Icons.add_circle_outline,
-                                        color: cs.primary),
-                                    children: _unmonitoredSections
-                                        .map(_buildSectionTile)
-                                        .toList(),
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
     );
   }
 
-  Widget _buildSectionTile(_Section section) {
-    final cs = Theme.of(context).colorScheme;
-    final key = ValueKey(
-        '${section.packageName}_${_query}_${_filterRunning}_$_filterAppOwned');
-    final autoExpand = _query.isNotEmpty || _filterRunning;
+  Widget _failed(AppLocalizations l10n) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.error_outline,
+              size: 48, color: Theme.of(context).colorScheme.error),
+          const SizedBox(height: 12),
+          Text(l10n.loadingServicesFailed(_error!),
+              textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _load, child: Text(l10n.retry)),
+        ]),
+      );
 
-    return ExpansionTile(
-      key: key,
-      initiallyExpanded: autoExpand,
-      leading: _buildAvatar(section.packageName),
-      title: Row(children: [
-        Expanded(
-          child: Text(section.appName,
-              style:
-                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-        ),
-        if (!section.isMonitoredGroup && section.runningCount > 0)
-          _badge(context.l10n.runningCount((section.runningCount).toString()),
-              Colors.green.shade100, Colors.green.shade800),
-        if (!section.isMonitoredGroup)
-          Padding(
-            padding: const EdgeInsets.only(left: 2),
-            child: Text('${section.services.length}',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          ),
-      ]),
-      children: [
-        if (!section.isMonitoredGroup && section.runningCount > 0)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                onPressed: () => _addAllRunning(section),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.playlist_add, size: 18),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.l10n.monitorRunningService(section.runningCount),
+  Widget _list(AppLocalizations l10n) => CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 8, 0),
+              child: Row(children: [
+                Flexible(
+                  child: Wrap(spacing: 8, children: [
+                    ChoiceChip(
+                      label: Text(l10n.runningOnly),
+                      selected: _filterRunning,
+                      onSelected: (v) => _filter(() => _filterRunning = v),
                     ),
-                  ],
+                    ChoiceChip(
+                      label: Text(l10n.appServicesOnly),
+                      selected: _filterAppOwned,
+                      onSelected: (v) => _filter(() => _filterAppOwned = v),
+                    ),
+                  ]),
                 ),
+                InfoTip(l10n.appServiceInfo),
+              ]),
+            ),
+          ),
+          if (_monitoredSections.isEmpty && _unmonitoredSections.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                  child: Text(_allServices.isEmpty
+                      ? l10n.noServicesDetected
+                      : l10n.noMatchingServices)),
+            ),
+          ..._group(l10n.pickerMonitored, _monitoredSections),
+          ..._group(l10n.available, _unmonitoredSections),
+          SliverToBoxAdapter(
+              child:
+                  SizedBox(height: MediaQuery.paddingOf(context).bottom + 24)),
+        ],
+      );
+
+  List<Widget> _group(String label, List<_Section> apps) {
+    if (apps.isEmpty) return const [];
+    final folded = _folded.contains(label);
+    final surfaces = Surfaces.of(context);
+    bool open(int i) => i >= 0 && i < apps.length && _isOpen(apps[i]);
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: SectionLabel(
+            label: label,
+            count: apps.length,
+            folded: folded,
+            onTap: () => setState(() {
+              if (!_folded.remove(label)) _folded.add(label);
+            }),
+          ),
+        ),
+      ),
+      if (!folded)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverList.builder(
+            itemCount: apps.length,
+            itemBuilder: (context, i) => Padding(
+              key: ValueKey(_keyOf(apps[i])),
+              padding: EdgeInsets.only(
+                  top: i == 0
+                      ? 0
+                      : surfaces.gap +
+                          (open(i) || open(i - 1) ? surfaces.openGap : 0)),
+              child: RunCard(
+                first: i == 0 || open(i) || open(i - 1),
+                last: i == apps.length - 1 || open(i) || open(i + 1),
+                child: _app(apps[i]),
               ),
             ),
           ),
-        ...section.services.map(_buildServiceTile),
+        ),
+    ];
+  }
+
+  Widget _app(_Section section) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final open = _isOpen(section);
+    final still = MediaQuery.disableAnimationsOf(context);
+    final canAdd = !section.isMonitoredGroup && section.runningCount > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          expanded: open,
+          child: ListTile(
+            leading: _avatar(section.packageName),
+            title: Text(section.appName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 15,
+                    fontWeight: Surfaces.of(context).titleWeight)),
+            subtitle: Text([
+              l10n.pickerServices(section.services.length),
+              if (section.runningCount > 0)
+                l10n.runningCount('${section.runningCount}'),
+            ].join(' · ')),
+            trailing: AnimatedRotation(
+              turns: open ? 0.5 : 0,
+              duration: Duration(milliseconds: still ? 0 : 220),
+              child: const Icon(Icons.expand_more, size: 22),
+            ),
+            onTap: () => setState(() {
+              final key = _keyOf(section);
+              if (!_toggled.remove(key)) _toggled.add(key);
+            }),
+          ),
+        ),
+        AnimatedSize(
+          duration: Duration(milliseconds: still ? 0 : 260),
+          curve: settleCurve,
+          alignment: Alignment.topCenter,
+          child: !open
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (canAdd)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                          child: FilledButton.icon(
+                            onPressed: () => _addAllRunning(section),
+                            icon: const Icon(Icons.playlist_add, size: 18),
+                            label: Text(l10n
+                                .monitorRunningService(section.runningCount)),
+                          ),
+                        ),
+                      Material(
+                        color: AppGroupCard.rowColor(theme, null),
+                        clipBehavior: Clip.antiAlias,
+                        borderRadius: BorderRadius.circular(
+                            math.min(16, Surfaces.of(context).outer)),
+                        child: Column(children: [
+                          for (final (i, s) in section.services.indexed) ...[
+                            if (i > 0)
+                              Divider(
+                                  height: 1,
+                                  color: cs.onSurface.withValues(alpha: 0.08)),
+                            _service(s),
+                          ],
+                        ]),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
       ],
     );
   }
 
-  Widget _buildServiceTile(RunningService s) {
+  Widget _service(RunningService s) {
+    final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     final monitored = _isMonitored(s);
-    final badges = <Widget>[
-      if (s.isRunning)
-        _badge(
-            context.l10n.running, Colors.green.shade100, Colors.green.shade800),
-      if (s.isAppOwned)
-        _badge(context.l10n.appService, cs.primaryContainer,
-            cs.onPrimaryContainer),
-      if (s.isJobService)
-        _badge(context.l10n.onDemand, Colors.amber.shade100,
-            Colors.amber.shade900),
-      if (!s.isExported)
-        _badge(context.l10n.notExported, Colors.orange.shade100,
-            Colors.orange.shade900),
-    ];
     return ListTile(
       dense: true,
-      contentPadding: const EdgeInsets.only(left: 24, right: 16),
+      contentPadding: const EdgeInsets.only(left: 14, right: 12),
+      minLeadingWidth: 10,
+      leading: Icon(Icons.circle,
+          size: 9, color: s.isRunning ? cs.primary : cs.outlineVariant),
       title: Text(
         s.displayServiceClass,
         style: TextStyle(
@@ -468,20 +474,17 @@ class _ServicePickerScreenState extends State<ServicePickerScreen> {
           fontSize: 13,
         ),
       ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(s.packageName, style: const TextStyle(fontSize: 11)),
-          if (badges.isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Wrap(spacing: 0, runSpacing: 2, children: badges),
-          ],
-        ],
+      subtitle: Text(
+        [
+          if (s.isRunning) l10n.running,
+          if (s.isAppOwned) l10n.appService,
+          if (s.isJobService) l10n.onDemand,
+          if (!s.isExported) l10n.notExported,
+        ].join(' · '),
+        style: const TextStyle(fontSize: 12),
       ),
-      trailing: monitored
-          ? const Icon(Icons.check_circle, color: Colors.green)
-          : const Icon(Icons.add_circle_outline),
-      enabled: !monitored,
+      trailing: Icon(monitored ? Icons.check_circle : Icons.add_circle_outline,
+          color: monitored ? cs.primary : cs.onSurfaceVariant),
       onTap: monitored ? null : () => _pick(s),
     );
   }

@@ -5,6 +5,7 @@ enum ServiceState {
   running, // confirmed running
   crashed, // was running, now unexpectedly not running (monitoring enabled)
   stopped, // not running because monitoring is disabled
+  unstartable, // not running, and only its own app can start it
 }
 
 class MonitoredService {
@@ -22,6 +23,10 @@ class MonitoredService {
   final bool notificationsEnabled;
   final bool appRestartEnabled;
 
+  /// Android lets only the service's own app start it. Known by the native side,
+  /// so not saved with the service.
+  final bool unstartable;
+
   const MonitoredService({
     required this.packageName,
     required this.serviceClass,
@@ -35,6 +40,7 @@ class MonitoredService {
     this.wasRunning,
     this.notificationsEnabled = true,
     this.appRestartEnabled = false,
+    this.unstartable = false,
   });
 
   String get workTag => '${packageName}_${serviceClass.replaceAll('.', '_')}';
@@ -45,7 +51,16 @@ class MonitoredService {
     if (wasRunning == null) return ServiceState.unknown;
     if (wasRunning!) return ServiceState.running;
     if (!enabled) return ServiceState.stopped;
+    if (unstartable) return ServiceState.unstartable;
     return ServiceState.crashed;
+  }
+
+  /// [refused] maps "package/class" to whether opening the app failed as well.
+  MonitoredService withRefusals(Map<String, bool> refused) {
+    final relaunchTried = refused[fullServiceName];
+    return copyWith(
+        unstartable:
+            relaunchTried != null && (relaunchTried || !appRestartEnabled));
   }
 
   // Sentinel used to distinguish "pass null explicitly" from "don't change"
@@ -65,6 +80,7 @@ class MonitoredService {
     bool? wasRunning,
     bool? notificationsEnabled,
     bool? appRestartEnabled,
+    bool? unstartable,
   }) {
     return MonitoredService(
       packageName: packageName ?? this.packageName,
@@ -81,6 +97,7 @@ class MonitoredService {
       wasRunning: wasRunning ?? this.wasRunning,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       appRestartEnabled: appRestartEnabled ?? this.appRestartEnabled,
+      unstartable: unstartable ?? this.unstartable,
     );
   }
 
@@ -126,13 +143,6 @@ class MonitoredService {
     );
   }
 
-  static List<MonitoredService> listFromJson(String raw) {
-    final List<dynamic> decoded = jsonDecode(raw) as List<dynamic>;
-    return decoded
-        .map((e) => MonitoredService.fromJson(e as Map<String, dynamic>))
-        .toList();
-  }
-
   static String listToJson(List<MonitoredService> services) =>
       jsonEncode(services.map((s) => s.toJson()).toList());
 
@@ -149,7 +159,6 @@ class MonitoredService {
 class RunningService {
   final String packageName;
   final String serviceClass;
-  final String? processName;
   final String? appName;
   final bool isRunning;
   final bool isExported;
@@ -158,7 +167,6 @@ class RunningService {
   const RunningService({
     required this.packageName,
     required this.serviceClass,
-    this.processName,
     this.appName,
     this.isRunning = false,
     this.isExported = true,

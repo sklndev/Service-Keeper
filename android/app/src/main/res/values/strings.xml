@@ -25,11 +25,11 @@
     <string name="relaunch_countdown_title">Restarting %1$s in %2$d s</string>
     <string name="relaunch_countdown_title_apps">Restarting %1$d apps in %2$d s</string>
     <string name="relaunch_countdown_text">Opens briefly: %1$s</string>
-    <string name="relaunch_countdown_hint">%1$s. Swipe down from the top to postpone or cancel.</string>
+    <string name="relaunch_countdown_hint">%1$s. Swipe down from the top to snooze or cancel.</string>
     <string name="relaunch_now">Now</string>
-    <string name="relaunch_postpone">Postpone 15 min</string>
+    <string name="relaunch_postpone">Snooze 15 min</string>
     <string name="relaunch_cancel">Cancel</string>
-    <string name="relaunch_postponed_toast">Postponed. Trying again in 15 minutes: %1$s</string>
+    <string name="relaunch_postponed_toast">Snoozed. Trying again in %2$d min: %1$s</string>
     <string name="relaunch_cancelled_toast">Cancelled. Restart from Service Keeper when needed: %1$s</string>
     <string name="import_into_new_app">Import into new Service Keeper</string>
     <string name="crash_title">Service Keeper crashed</string>
@@ -40,4 +40,9 @@
     <string name="crash_continue">Open Service Keeper</string>
     <string name="crash_copied">Full crash log copied. Paste it into the issue if it was shortened.</string>
     <string name="crash_no_browser">Could not open a browser. The crash log was copied.</string>
+    <string name="updates">Updates</string>
+    <string name="update_available">Service Keeper %1$s is available</string>
+    <string name="update_available_text">Open Settings to install it</string>
+    <string name="relaunch_snooze_chip">%1$d min</string>
+    <string name="relaunch_snooze_for">Snooze for %1$d minutes</string>
 </resources>

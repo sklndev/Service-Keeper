@@ -14,8 +14,6 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
     Worker(context, params) {
 
     companion object {
-        private const val SERVICES_KEY = "flutter.monitored_services"
-        private const val CHANNEL_ID = "service_keeper_restarts"
         private const val GROUP_KEY = "me.skln.servicekeeper.RESTARTS"
         private const val SUMMARY_ID = 999
         private var notifId = 1000
@@ -67,7 +65,12 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             )
         }
 
+        private fun scheduledChecksOn(context: Context) =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean("flutter.global_interval_enabled", true)
+
         fun scheduleAllFromPrefs(context: Context) {
+            if (!scheduledChecksOn(context)) return
             val prefs: SharedPreferences =
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val raw = prefs.getString(SERVICES_KEY, null) ?: return
@@ -117,7 +120,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         val running = ShizukuExecutor.isServiceRunning(pkg, cls)
         if (running) {
             RelaunchHolds.onServiceRan(applicationContext, pkg, cls)
-        } else {
+        } else if (!UnstartableServices.contains(applicationContext, pkg, cls, appRestartEnabled)) {
             appendAuditEvent(
                 pkg,
                 cls,
@@ -148,7 +151,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         }
 
         // Self-chain for sub-15-min intervals
-        if (selfChain) {
+        if (selfChain && scheduledChecksOn(applicationContext)) {
             val tag = "${pkg}_${cls.replace('.', '_')}"
             scheduleOnce(applicationContext, tag, intervalMinutes, inputData)
         }
@@ -182,7 +185,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             as NotificationManager
 
         val channel = NotificationChannel(
-            CHANNEL_ID, applicationContext.appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
+            RESTART_CHANNEL_ID, applicationContext.appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
         ).apply { description = applicationContext.appString(R.string.service_restart_notifications) }
         nm.createNotificationChannel(channel)
 
@@ -193,7 +196,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             },
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+        val notif = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle(title)
             .setContentText(text)
@@ -205,7 +208,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
 
         nm.notify(notifId++, notif)
 
-        val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+        val summary = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .setContentTitle(applicationContext.appString(R.string.app_name))
             .setContentText(applicationContext.appString(R.string.service_restarts))

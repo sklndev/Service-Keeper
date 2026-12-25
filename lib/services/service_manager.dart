@@ -3,7 +3,11 @@ import 'shizuku_service.dart';
 import 'app_info_service.dart';
 
 class ServiceManager {
+  /// Stored in the history, so the words must stay as they are.
+  static const viaAppLaunch = 'restart method: app launch';
+
   static const relaunchQueued = 'app relaunch queued';
+  static const onlyOwnApp = 'only its own app can start it';
 
   final ShizukuService _shizuku;
   final _appInfo = AppInfoService();
@@ -67,29 +71,25 @@ class ServiceManager {
         .toList();
   }
 
-  Future<List<RunningService>> listRunningServices() async {
-    final output = await _shizuku.exec('dumpsys activity services');
-    if (output == null) {
-      throw Exception('Shell command returned no output. Is Shizuku active?');
-    }
-    return _parseDumpsys(output);
+  /// The services of [packageName] running now, as "package/class". Null if
+  /// Shizuku can't tell.
+  Future<Set<String>?> runningIn(String packageName) async {
+    final output =
+        await _shizuku.exec('dumpsys activity services $packageName');
+    if (output == null) return null;
+    return {
+      for (final s in _parseDumpsys(output))
+        '${s.packageName}/${s.serviceClass}'
+    };
   }
 
   /// Returns null if Shizuku exec fails (can't determine state).
-  Future<bool?> isServiceRunning(MonitoredService service) async {
-    final output = await _shizuku.exec(
-      'dumpsys activity services ${service.packageName}',
-    );
-    if (output == null) return null;
-    return _parseDumpsys(output).any(
-      (s) =>
-          s.packageName == service.packageName &&
-          s.serviceClass == service.serviceClass,
-    );
-  }
+  Future<bool?> isServiceRunning(MonitoredService service) async =>
+      (await runningIn(service.packageName))
+          ?.contains(service.fullServiceName);
 
   /// Start (or restart) a service. Returns (success, detail).
-  /// When detail == 'restart method: app launch', the caller must NOT verify via
+  /// When detail == [viaAppLaunch], the caller must NOT verify via
   /// isServiceRunning — JobIntentService runs via job scheduler and won't appear in dumpsys.
   /// With [automatic], an app launch is left to the background service: detail == [relaunchQueued].
   Future<(bool, String?)> startService(MonitoredService service,
@@ -115,17 +115,26 @@ class ServiceManager {
             await _tryBroadcastStartFallback(service, quick: true);
         if (quickOk) return (true, quickDetail);
         if (automatic) {
+          if (await _shizuku.noteFailedStart(service)) {
+            return (false, onlyOwnApp);
+          }
           await _shizuku.queueRelaunch(service);
           return (false, relaunchQueued);
         }
         final launched = await _shizuku.relaunchApp(service.packageName);
-        if (launched) return (true, 'restart method: app launch');
+        if (launched) return (true, viaAppLaunch);
       }
 
       // Broadcast fallback: for apps that expose exported receivers that start services.
       final (broadcastOk, broadcastReason) =
           await _tryBroadcastStartFallback(service, quick: false);
       if (broadcastOk) return (true, broadcastReason);
+
+      // A restart can fail while the service runs on, which says nothing yet.
+      if (await isServiceRunning(service) == false &&
+          await _shizuku.noteFailedStart(service)) {
+        return (false, onlyOwnApp);
+      }
 
       final reason = fallback == null
           ? (result != null ? _amError(result) : 'Shizuku returned null')
@@ -220,21 +229,5 @@ class ServiceManager {
         return line.replaceFirst('Error: ', '').trim();
     }
     return output.trim();
-  }
-
-  /// Force-stop then restart — harder reset for stubborn services.
-  Future<bool> forceRestartService(MonitoredService service) async {
-    await _shizuku.exec('am force-stop ${service.packageName}');
-    await Future.delayed(const Duration(seconds: 2));
-    final (ok, _) = await startService(service);
-    return ok;
-  }
-
-  /// Check and restart if dead. Returns true if a restart was triggered.
-  Future<bool> ensureRunning(MonitoredService service) async {
-    final running = await isServiceRunning(service);
-    if (running == true) return false;
-    final (ok, _) = await startService(service);
-    return ok;
   }
 }

@@ -103,7 +103,7 @@ An Android app that monitors and automatically restarts background services kill
     <td align="center" width="33%">
       <img src="https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/svgs/solid/shield-halved.svg" width="48" height="48" alt="Privacy"><br>
       <b>100% Private</b><br>
-      <sub>No network permissions, no analytics, no ads, fully offline</sub>
+      <sub>No analytics, no ads. Internet is only for optional update checks</sub>
     </td>
     <td align="center" width="33%">
       <img src="https://raw.githubusercontent.com/FortAwesome/Font-Awesome/6.x/svgs/brands/osi.svg" width="48" height="48" alt="Open Source"><br>
@@ -146,7 +146,7 @@ An Android app that monitors and automatically restarts background services kill
 
 ## 📥 Installation
 
-Service Keeper is free and open source software, and is 100% offline (no network permissions, no analytics, no ads).
+Service Keeper is free and open source software, with no analytics and no ads. The internet permission is only required if you want the app to check for updates automatically, which is off by default.
 
 ### Download Options
 
@@ -289,7 +289,7 @@ Android's security model prevents regular apps from restarting services or re-en
 <details>
 <summary><b>Does this collect any data?</b></summary>
 
-No. Service Keeper has zero network permissions and operates 100% offline. All data stays on your device. You can verify this in the source code or by checking the app's permissions.
+The internet permission is only required if you want the app to check GitHub for updates automatically. That is off by default, and the "Check for updates" button in Settings uses it too. Nothing else goes online, and all your data stays on your device. You can verify this in the source code or by checking the app's permissions.
 </details>
 
 <details>

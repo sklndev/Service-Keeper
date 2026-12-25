@@ -66,6 +66,15 @@ object ShizukuExecutor {
         }
     }
 
+    /** "package/class" of the listeners in `dumpsys notification`, or null if it has no such list. */
+    internal fun parseListeners(output: String): Set<String>? {
+        val lines = output.lines()
+        val start = lines.indexOfFirst { it.trimStart().startsWith("All notification listeners (") }
+        if (start < 0) return null
+        return lines.drop(start + 1).map { it.trim() }.takeWhile { it.startsWith("ComponentInfo{") }
+            .map { it.removePrefix("ComponentInfo{").substringBefore('}') }.toSet()
+    }
+
     fun startServiceDetailed(
         context: Context,
         service: PendingRelaunchQueue.Entry,
@@ -90,7 +99,9 @@ object ShizukuExecutor {
             val a11y = tryAccessibilityToggle(packageName, serviceClass)
             if (a11y.ok) return a11y
 
-            if (appRestartEnabled) PendingRelaunchQueue.enqueue(context, service)
+            val hopeless = UnstartableServices.noteFailure(context, packageName, serviceClass, appRestartEnabled)
+            val queued = appRestartEnabled && !hopeless
+            if (queued) PendingRelaunchQueue.enqueue(context, service)
 
             val reason = if (fallback == null) {
                 parseAmError(result) ?: "Shizuku returned null"
@@ -98,7 +109,8 @@ object ShizukuExecutor {
                 parseAmError(fallback) ?: fallback.trim()
             }
             val parts = listOfNotNull(
-                "app relaunch queued".takeIf { appRestartEnabled },
+                "app relaunch queued".takeIf { queued },
+                "only its own app can start it, no more tries until it runs again".takeIf { hopeless },
                 broadcast.detail?.takeIf { it.isNotBlank() }?.let { "broadcast fallback failed: $it" },
                 a11y.detail?.takeIf { it.isNotBlank() }
             )

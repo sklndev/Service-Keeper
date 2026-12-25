@@ -6,8 +6,8 @@ import android.content.Context
 internal enum class RelaunchAnswer { NOW, POSTPONED, CANCELLED }
 
 /**
- * Apps the user does not want relaunched right now. A postponed app is free again after
- * [POSTPONE_MS], a cancelled one once one of its stopped services runs again, the user
+ * Apps the user does not want relaunched right now. A snoozed app is free again after the
+ * time that was picked, a cancelled one once one of its stopped services runs again, the user
  * restarts it, or the phone reboots. Stored, because the system often kills this process.
  *
  * Also remembers services that stayed stopped although their app was relaunched, such as
@@ -15,27 +15,32 @@ internal enum class RelaunchAnswer { NOW, POSTPONED, CANCELLED }
  * they run, the user restarts the app, or the phone reboots.
  */
 internal object RelaunchHolds {
-    private const val POSTPONE_MS = 15 * 60_000L
+    /** Used by the main button and by swiping the countdown away. The longest one, see [isActive]. */
+    const val DEFAULT_SNOOZE = 15
+    val SHORT_SNOOZES = listOf(1, 2, 5, 10)
+    private const val POSTPONE_MS = DEFAULT_SNOOZE * 60_000L
     internal const val USELESS_MS = 24 * 60 * 60_000L
     private const val CANCELLED_UNTIL = Long.MAX_VALUE
 
     private fun prefs(context: Context) =
         context.getSharedPreferences("relaunch_holds", Context.MODE_PRIVATE)
 
-    fun hold(context: Context, pkg: String, classes: List<String>, answer: RelaunchAnswer) {
+    /** Each app has its own end, so snoozing one never moves another's. */
+    fun hold(context: Context, pkg: String, classes: List<String>, answer: RelaunchAnswer, minutes: Int = DEFAULT_SNOOZE) {
         val until = if (answer == RelaunchAnswer.CANCELLED) CANCELLED_UNTIL
-                    else System.currentTimeMillis() + POSTPONE_MS
+                    else System.currentTimeMillis() + minutes.coerceIn(1, DEFAULT_SNOOZE) * 60_000L
         prefs(context).edit().putString(pkg, "$until ${classes.joinToString(" ")}").apply()
     }
 
     fun relaunchWasUseless(context: Context, pkg: String, cls: String) =
         prefs(context).edit().putString("$pkg/$cls", "${System.currentTimeMillis() + USELESS_MS}").apply()
 
-    fun isHeld(context: Context, pkg: String, cls: String): Boolean {
-        val now = System.currentTimeMillis()
-        return isActive(prefs(context).getString(pkg, null), now) ||
-            isActive(prefs(context).getString("$pkg/$cls", null), now, USELESS_MS)
-    }
+    fun wasUseless(context: Context, pkg: String, cls: String) =
+        isActive(prefs(context).getString("$pkg/$cls", null), System.currentTimeMillis(), USELESS_MS)
+
+    fun isHeld(context: Context, pkg: String, cls: String): Boolean =
+        isActive(prefs(context).getString(pkg, null), System.currentTimeMillis()) ||
+            wasUseless(context, pkg, cls)
 
     internal fun isActive(value: String?, now: Long, longest: Long = POSTPONE_MS): Boolean {
         val until = value?.substringBefore(' ')?.toLongOrNull() ?: return false
@@ -43,10 +48,25 @@ internal object RelaunchHolds {
         return until == CANCELLED_UNTIL || until - now in 1..longest
     }
 
+    /** A cancel is over once the service runs again. A snooze lasts as long as the user said. */
+    internal fun endsWhenRun(value: String?, cls: String): Boolean {
+        val parts = value?.split(' ') ?: return false
+        return parts[0].toLongOrNull() == CANCELLED_UNTIL && cls in parts.drop(1)
+    }
+
+    /** Services left alone until they run again, as "pkg/cls": cancelled, or given up on. */
+    fun untilRun(context: Context): Set<String> =
+        untilRun(prefs(context).all) + UnstartableServices.keys(context)
+
+    internal fun untilRun(stored: Map<String, *>): Set<String> = stored.flatMap { (key, value) ->
+        if ('/' in key) listOf(key)
+        else value.toString().split(' ').drop(1).filter { endsWhenRun(value.toString(), it) }.map { "$key/$it" }
+    }.toSet()
+
     fun onServiceRan(context: Context, pkg: String, cls: String) {
+        UnstartableServices.onServiceRan(context, pkg, cls)
         val prefs = prefs(context)
-        val classes = prefs.getString(pkg, null)?.split(' ')?.drop(1).orEmpty()
-        if (cls in classes) prefs.edit().remove(pkg).apply()
+        if (endsWhenRun(prefs.getString(pkg, null), cls)) prefs.edit().remove(pkg).apply()
         if (prefs.contains("$pkg/$cls")) prefs.edit().remove("$pkg/$cls").apply()
     }
 

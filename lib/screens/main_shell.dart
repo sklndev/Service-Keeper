@@ -1,26 +1,35 @@
 import '../l10n/l10n.dart';
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:service_keeper/widgets/page_banner.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:flutter/services.dart';
+import '../look.dart';
+import '../theme.dart';
+import '../widgets/edge_blur.dart';
+import '../widgets/expressive_nav_bar.dart';
+import '../widgets/notice_card.dart';
+import '../widgets/selection_toolbar.dart';
+import '../widgets/update_sheet.dart';
+import '../widgets/wash.dart';
+import '../models/access_count.dart';
+import '../services/app_info_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../services/backup_service.dart';
-import '../services/database_service.dart';
 import '../services/old_app_migration_service.dart';
-import '../services/restore_service.dart';
 import '../services/shizuku_service.dart';
 import '../services/storage_service.dart';
+import '../services/keeper_backup.dart';
 import '../services/system_service.dart';
+import '../services/update_service.dart';
 import 'about_screen.dart';
 import 'accessibility_monitor_screen.dart';
 import 'home_screen.dart';
 import 'migration_screen.dart';
 import 'notification_monitor_screen.dart';
+import 'service_audit_screen.dart';
 import 'settings_screen.dart';
+import '../widgets/liquid_glass.dart';
+import '../widgets/surfaces.dart';
+import '../widgets/menu_item.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -36,7 +45,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final _shizuku = ShizukuService();
   final _system = SystemService();
   final _storage = StorageService();
-  final _db = DatabaseService();
 
   ShizukuStatus _shizukuStatus = ShizukuStatus.notInstalled;
   DateTime? _shizukuReadySince;
@@ -45,12 +53,20 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   bool _notificationPermissionGranted = true;
   bool? _appRestartTipDismissed;
   bool? _monitoringExplainerDismissed;
-  bool? _toggleExplainerDismissed;
 
   final _refreshCallbacks = <int, VoidCallback>{};
-  VoidCallback? _runMonitorNow;
-  VoidCallback? _checkStatuses;
-  VoidCallback? _addService;
+  void Function(Rect? origin)? _addService;
+
+  /// Watched permissions that are off, on the Accessibility and Notifications
+  /// tabs.
+  List<int> _revoked = const [0, 0];
+
+  /// Stopped services, on the Services tab.
+  int _stopped = 0;
+
+  /// The tab a tap is on its way to. Pages passed on the way don't count.
+  int? _heading;
+  final _actionKey = GlobalKey();
   SelectionState? _selectionState;
   String? _undoLabel;
   VoidCallback? _undoAction;
@@ -79,6 +95,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Bar style, blur and swipes don't reach here through the theme.
+    lookNotifier.addListener(_onLook);
     _init();
   }
 
@@ -87,6 +105,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _durationTimer?.cancel();
     _undoTimer?.cancel();
     _pageController.dispose();
+    lookNotifier.removeListener(_onLook);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -97,7 +116,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       _checkShizuku().then((_) => _maybeShowForceStop());
       _checkBatteryOptimization();
       _checkNotificationPermission();
+      _countRevoked();
       _maybeShowMigration();
+    } else if (state == AppLifecycleState.paused) {
+      KeeperBackup.exportIfChanged();
     }
   }
 
@@ -106,9 +128,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await _checkShizuku();
     await _checkBatteryOptimization();
     await _checkNotificationPermission();
-    await _loadIntervalSetting();
+    await _countRevoked();
     await _maybeShowMigration();
     await _maybeShowForceStop();
+    await UpdateService.checkAtStart(_offerUpdate);
   }
 
   bool _forceStopChecked = false;
@@ -178,10 +201,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadIntervalSetting() async {
-    // HomeScreen reads this itself; called here only to trigger HomeScreen refresh after settings change
-  }
-
   Future<void> _reloadBannerStates() async {
     final prefs = await SharedPreferences.getInstance();
     if (mounted)
@@ -190,8 +209,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             prefs.getBool('app_restart_tip_dismissed') ?? false;
         _monitoringExplainerDismissed =
             prefs.getBool('monitoring_explainer_dismissed') ?? false;
-        _toggleExplainerDismissed =
-            prefs.getBool('toggle_explainer_dismissed') ?? false;
       });
   }
 
@@ -246,252 +263,95 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (mounted) setState(() => _notificationPermissionGranted = granted);
   }
 
+  Future<void> _countRevoked() async {
+    final a11y = await _storage.loadA11yMonitoredKeys();
+    final notif = await _storage.loadNotifMonitoredKeys();
+    if (a11y.isEmpty && notif.isEmpty) return;
+    final granted = [
+      await _system.getEnabledAccessibilityServices(),
+      await _system.getEnabledNotificationListeners(),
+    ];
+    final there = <String, bool>{};
+    // Only a missing permission needs to know if its app is still there.
+    for (final key in [
+      ...a11y.difference(granted[0]),
+      ...notif.difference(granted[1])
+    ]) {
+      final pkg = key.split('/').first;
+      there[pkg] ??= await AppInfoService().getAppName(pkg) != null;
+    }
+    final now = [
+      revokedCount(a11y, granted[0], installed: (p) => there[p] ?? false),
+      revokedCount(notif, granted[1], installed: (p) => there[p] ?? false),
+    ];
+    if (mounted && !listEquals(now, _revoked)) setState(() => _revoked = now);
+  }
+
   Future<void> _requestShizukuPermission() async {
     await _shizuku.requestPermission();
     await _checkShizuku();
   }
 
-  String _formatActiveDuration() {
-    final since = _shizukuReadySince;
-    if (since == null) return '';
-    final d = DateTime.now().difference(since);
-    if (d.inDays > 0)
-      return context.l10n.durationDaysHoursMinutes(
-          (d.inDays).toString(),
-          (d.inHours.remainder(24)).toString(),
-          (d.inMinutes.remainder(60)).toString());
-    if (d.inHours > 0)
-      return context.l10n.durationHoursMinutes(
-          (d.inHours).toString(), (d.inMinutes.remainder(60)).toString());
-    if (d.inMinutes > 0)
-      return context.l10n.durationMinutes((d.inMinutes).toString());
-    return context.l10n.justNow;
+  Future<void> _dismissTip(String pref, VoidCallback mark) async {
+    setState(mark);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(pref, true);
   }
 
-  Widget _buildShizukuBanner() {
-    final color =
-        _shizukuStatus == ShizukuStatus.ready ? Colors.green : Colors.orange;
-    final isReady = _shizukuStatus == ShizukuStatus.ready;
-    final duration = isReady ? _formatActiveDuration() : '';
-    final label = switch (_shizukuStatus) {
-      ShizukuStatus.ready => context.l10n.shizukuActive(
-          (duration.isNotEmpty ? ' · $duration' : '').toString()),
-      ShizukuStatus.permissionDenied => context.l10n.shizukuPermissionDenied,
-      ShizukuStatus.notRunning => context.l10n.shizukuNotRunning,
-      ShizukuStatus.notInstalled => context.l10n.shizukuNotInstalled,
-    };
-    final icon = isReady ? Icons.check_circle : Icons.warning_amber;
-    return GestureDetector(
-      onTap: !isReady ? _showShizukuWarning : null,
-      child: Container(
-        color: color.withValues(alpha: 0.12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          Icon(icon, color: color, size: 18),
-          const SizedBox(width: 8),
-          Text(label,
-              style: TextStyle(
-                  color: color, fontWeight: FontWeight.w600, fontSize: 13)),
-          if (!isReady) ...[
-            const Spacer(),
-            Text(context.l10n.tapToFix,
-                style: TextStyle(color: color, fontSize: 12)),
-          ],
-        ]),
-      ),
-    );
-  }
-
-  Widget _buildBatteryBanner() {
-    if (_batteryExempt) return const SizedBox.shrink();
-    return GestureDetector(
-      onTap: () async => _system.requestBatteryOptimizationExemption(),
-      child: Container(
-        color: Colors.deepOrange.withValues(alpha: 0.12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          Icon(Icons.battery_alert, color: Colors.deepOrange, size: 18),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              context.l10n.batteryOptimizationActiveChecksMayBeDelayed,
-              style: TextStyle(
-                  color: Colors.deepOrange,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13),
-            ),
-          ),
-          Text(context.l10n.tapToFix,
-              style: TextStyle(color: Colors.deepOrange, fontSize: 12)),
-        ]),
-      ),
-    );
-  }
-
-  Widget _buildMonitoringExplainerBanner() {
-    if (_monitoringExplainerDismissed != false) return const SizedBox.shrink();
-    return PageBanner(
-      pref: 'monitoring_explainer_dismissed',
-      dismissed: false,
-      text: context.l10n.liveMonitoringInfo,
-      onDismiss: () {
-        if (mounted) setState(() => _monitoringExplainerDismissed = true);
-      },
-      icon: Icons.info,
-      color:
-          Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4),
-      textColor: Theme.of(context).colorScheme.onPrimaryContainer,
-      iconColor: Theme.of(context).colorScheme.onPrimaryContainer,
-      pageIndex: 0,
-      pageController: _pageController,
-    );
-  }
-
-  Widget _buildAppRestartTipBanner() {
-    if (_appRestartTipDismissed != false) return const SizedBox.shrink();
-    final cs = Theme.of(context).colorScheme;
-    return PageBanner(
-      pref: 'app_restart_tip_dismissed',
-      dismissed: false,
-      text: context.l10n.restartFallbackTip,
-      onDismiss: () {
-        if (mounted) setState(() => _appRestartTipDismissed = true);
-      },
-      icon: Icons.open_in_browser_outlined,
-      color: cs.tertiaryContainer.withValues(alpha: 0.45),
-      textColor: cs.onTertiaryContainer,
-      iconColor: cs.onTertiaryContainer,
-      pageIndex: 0,
-      pageController: _pageController,
-    );
-  }
-
-  Widget _buildToggleExplainerBanner() {
-    if (_toggleExplainerDismissed != false) return const SizedBox.shrink();
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    Widget stateItem({
-      required IconData icon,
-      required Color indicatorColor,
-      required Color iconColor,
-      required String label,
-      required String description,
-    }) {
-      return Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(
-                color: indicatorColor,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 14, color: iconColor),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
-                      style: tt.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w700, color: cs.onSurface)),
-                  Text(description,
-                      style: tt.labelSmall
-                          ?.copyWith(fontSize: 10, color: cs.onSurfaceVariant)),
-                ],
-              ),
-            ),
-          ],
+  /// Cards for the top of a tab: what needs fixing, then one tip at a time.
+  List<Widget> _notices(int tab) {
+    final l10n = context.l10n;
+    return [
+      // The Services tab says it in the dial instead.
+      if (_shizukuStatus != ShizukuStatus.ready && tab != 0)
+        NoticeCard(
+          icon: Icons.warning_amber,
+          tone: NoticeTone.problem,
+          text: switch (_shizukuStatus) {
+            ShizukuStatus.permissionDenied => l10n.shizukuPermissionDenied,
+            ShizukuStatus.notRunning => l10n.shizukuNotRunning,
+            _ => l10n.shizukuNotInstalled,
+          },
+          actionLabel: l10n.tapToFix,
+          onAction: _showShizukuWarning,
         ),
-      );
-    }
-
-    return Container(
-      color: cs.surfaceContainerLow,
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.tune, size: 14, color: cs.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Text(context.l10n.howTheToggleWorks,
-                  style: tt.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-              const Spacer(),
-              GestureDetector(
-                onTap: () async {
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('toggle_explainer_dismissed', true);
-                  if (mounted) setState(() => _toggleExplainerDismissed = true);
-                },
-                child: Icon(Icons.close, size: 16, color: cs.onSurfaceVariant),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              stateItem(
-                icon: Icons.block_outlined,
-                indicatorColor: cs.outlineVariant,
-                iconColor: cs.onSurfaceVariant,
-                label: context.l10n.off,
-                description: context.l10n.notMonitored,
-              ),
-              stateItem(
-                icon: Icons.visibility,
-                indicatorColor: cs.secondaryContainer,
-                iconColor: cs.onSecondaryContainer,
-                label: context.l10n.monitor,
-                description: context.l10n.silentNoAlerts,
-              ),
-              stateItem(
-                icon: Icons.notifications_active,
-                indicatorColor: cs.primaryContainer,
-                iconColor: cs.onPrimaryContainer,
-                label: context.l10n.monitorNotify,
-                description: context.l10n.watchedAlerted,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNotificationPermissionBanner() {
-    if (_notificationPermissionGranted) return const SizedBox.shrink();
-    return GestureDetector(
-      onTap: () async {
-        await _system.requestNotificationPermission();
-        await _checkNotificationPermission();
-      },
-      child: Container(
-        color: Colors.amber.withValues(alpha: 0.15),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(children: [
-          Icon(Icons.notifications_off, color: Colors.amber, size: 18),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              context.l10n.notificationPermissionWarning,
-              style: TextStyle(
-                  color: Colors.amber,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13),
-            ),
-          ),
-          Text(context.l10n.tapToFix,
-              style: TextStyle(color: Colors.amber, fontSize: 12)),
-        ]),
-      ),
-    );
+      if (!_batteryExempt)
+        NoticeCard(
+          icon: Icons.battery_alert,
+          tone: NoticeTone.warning,
+          text: l10n.batteryOptimizationActiveChecksMayBeDelayed,
+          actionLabel: l10n.tapToFix,
+          onAction: () => _system.requestBatteryOptimizationExemption(),
+        ),
+      if (!_notificationPermissionGranted)
+        NoticeCard(
+          icon: Icons.notifications_off,
+          tone: NoticeTone.warning,
+          text: l10n.notificationPermissionWarning,
+          actionLabel: l10n.tapToFix,
+          onAction: () async {
+            await _system.requestNotificationPermission();
+            await _checkNotificationPermission();
+          },
+        ),
+      // Tips wait until nothing needs fixing.
+      if (!_batteryExempt || !_notificationPermissionGranted)
+        ...[]
+      else if (tab == 0 && _monitoringExplainerDismissed == false)
+        NoticeCard(
+          icon: Icons.info_outline,
+          text: l10n.liveMonitoringInfo,
+          onDismiss: () => _dismissTip('monitoring_explainer_dismissed',
+              () => _monitoringExplainerDismissed = true),
+        )
+      else if (tab == 0 && _appRestartTipDismissed == false)
+        NoticeCard(
+          icon: Icons.open_in_browser_outlined,
+          text: l10n.restartFallbackTip,
+          onDismiss: () => _dismissTip('app_restart_tip_dismissed',
+              () => _appRestartTipDismissed = true),
+        ),
+    ];
   }
 
   void _showShizukuWarning() {
@@ -518,146 +378,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _backup() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final services = await _storage.loadServices();
-      final a11yKeys = await _storage.loadA11yMonitoredKeys();
-      final notifKeys = await _storage.loadNotifMonitoredKeys();
-      final a11yNotifOff = await _storage.loadA11yNotifOffKeys();
-      final notifListenerNotifOff =
-          await _storage.loadNotifListenerNotifOffKeys();
-      final events = await _db.getAllEvents();
-      final now = DateTime.now();
+  void _onLook() => setState(() {});
 
-      final settings = AppBackupSettings(
-        useAppColors: prefs.getBool('use_app_colors') ?? false,
-        globalIntervalEnabled: prefs.getBool('global_interval_enabled') ?? true,
-        defaultCheckInterval: prefs.getInt('default_check_interval') ?? 15,
-        useMaterialYou: prefs.getBool('use_material_you') ?? false,
-      );
-
-      final data = BackupData(
-        version: BackupService.currentVersion,
-        exportedAt: now,
-        services: services,
-        a11yMonitoredKeys: a11yKeys,
-        notifMonitoredKeys: notifKeys,
-        a11yNotifOffKeys: a11yNotifOff,
-        notifListenerNotifOffKeys: notifListenerNotifOff,
-        settings: settings,
-        auditLog: events.map((e) => e.toMap()).toList(),
-      );
-
-      final ts =
-          '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}'
-          '_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/service_keeper_backup_$ts.json');
-      await file.writeAsString(BackupService.encode(data));
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'application/json')],
-        subject: context.l10n.serviceKeeperBackup,
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(context.l10n.backupFailed((e).toString())),
-              backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  Future<void> _restore() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['json'],
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final bytes = result.files.single.bytes;
-      final path = result.files.single.path;
-      final String content;
-      if (bytes != null) {
-        content = utf8.decode(bytes);
-      } else if (path != null) {
-        content = await File(path).readAsString();
-      } else {
-        return;
-      }
-
-      final prepared = await RestoreService.prepare(content);
-      final missingPackages = prepared.missingPackages;
-      final adjustedServices = prepared.services;
-      final adjustedA11yKeys = prepared.a11yKeys;
-      final adjustedNotifKeys = prepared.notifKeys;
-
-      if (!mounted) return;
-      final currentServices = await _storage.loadServices();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(context.l10n.restoreBackup),
-          content: Text(
-            context.l10n.restoreConfirmation(
-                currentServices.length,
-                (adjustedServices.length).toString(),
-                (adjustedA11yKeys.length).toString(),
-                (adjustedNotifKeys.length).toString(),
-                (prepared.events.length).toString(),
-                missingPackages.isNotEmpty
-                    ? context.l10n.restoreMissingWarning(missingPackages.length)
-                    : ''),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(context.l10n.cancel)),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(context.l10n.restore)),
-          ],
-        ),
-      );
-      if (ok != true) return;
-
-      await RestoreService.apply(prepared, _storage, _db);
-      _loadIntervalSetting();
-
-      _refreshCallbacks[0]?.call();
-      _refreshCallbacks[1]?.call();
-      _refreshCallbacks[2]?.call();
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.restoredServicesAndHistoryEvents(
-                  (adjustedServices.length).toString(),
-                  missingPackages.isNotEmpty
-                      ? context.l10n.restoreMissingCount(missingPackages.length)
-                      : '',
-                  (prepared.events.length).toString()),
-            ),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(context.l10n.restoreFailed((e).toString())),
-              backgroundColor: Colors.red),
-        );
-      }
-    }
+  void _offerUpdate(UpdateInfo info) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(context.l10n.updateAvailable(info.version)),
+      duration: const Duration(seconds: 8),
+      action: SnackBarAction(
+          label: context.l10n.updateShow,
+          onPressed: () => showUpdateSheet(context, found: info)),
+    ));
   }
 
   void _onNavTap(int i) {
-    setState(() => _currentIndex = i);
+    setState(() {
+      _currentIndex = i;
+      _heading = i;
+    });
+    _countRevoked();
     _pageController.animateToPage(
       i,
       duration: const Duration(milliseconds: 300),
@@ -665,230 +404,321 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     );
   }
 
+  /// The app menu that every tab's header carries.
+  Widget _buildOverflow() => PopupMenuButton<String>(
+        icon: const Icon(Icons.more_vert),
+        style: Surfaces.of(context).iconButton(Theme.of(context).colorScheme) ??
+            IconButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+              foregroundColor:
+                  Theme.of(context).colorScheme.onSecondaryContainer,
+            ),
+        onSelected: (v) {
+          if (v == 'undo') _undoAction?.call();
+          if (v == 'history') {
+            Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const ServiceAuditScreen.all()));
+          }
+          if (v == 'settings') {
+            Navigator.push<bool>(
+              context,
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ).then((_) async {
+              // Settings can restore a backup, so read it all again.
+              await _reloadBannerStates();
+              for (final refresh in _refreshCallbacks.values) {
+                refresh();
+              }
+            });
+          }
+          if (v == 'about') {
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AboutScreen()));
+          }
+        },
+        itemBuilder: (_) => [
+          if (_undoAction != null) ...[
+            iconMenuItem('undo', Icons.undo,
+                context.l10n.undoAction(_undoLabel ?? context.l10n.lastAction)),
+            const PopupMenuDivider(),
+          ],
+          iconMenuItem('history', Icons.history, context.l10n.history),
+          iconMenuItem(
+              'settings', Icons.settings_outlined, context.l10n.settings),
+          const PopupMenuDivider(),
+          iconMenuItem('about', Icons.info_outline, context.l10n.about),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        leading: _selectionState != null
-            ? IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: context.l10n.clearSelection,
-                onPressed: () => _selectionState?.onClearSelection(),
-              )
-            : null,
-        title: _selectionState != null
-            ? Text(context.l10n.selected((_selectionState!.count).toString()))
-            : Text(context.l10n.appName),
-        actions: _selectionState != null
-            ? [
-                IconButton(
-                  icon: const Icon(Icons.play_circle_outline),
-                  tooltip: context.l10n.restartSelected,
-                  onPressed: () => _selectionState?.onRestartSelected(),
-                ),
-                PopupMenuButton<String>(
-                  onSelected: (v) {
-                    switch (v) {
-                      case 'enable':
-                        _selectionState?.onEnableSelected();
-                        break;
-                      case 'disable':
-                        _selectionState?.onDisableSelected();
-                        break;
-                      case 'configure':
-                        _selectionState?.onConfigureSelected();
-                        break;
-                      case 'select_all':
-                        _selectionState?.onSelectAll();
-                        break;
-                      case 'invert':
-                        _selectionState?.onInvertSelection();
-                        break;
-                      case 'remove':
-                        _selectionState?.onRemoveSelected();
-                        break;
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                        value: 'enable',
-                        child: Text(context.l10n.enableMonitoring)),
-                    PopupMenuItem(
-                        value: 'disable',
-                        child: Text(context.l10n.disableMonitoring)),
-                    PopupMenuItem(
-                        value: 'configure',
-                        child: Text(context.l10n.configure)),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                        value: 'select_all',
-                        child: Text(context.l10n.selectAll)),
-                    PopupMenuItem(
-                        value: 'invert',
-                        child: Text(context.l10n.invertSelection)),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                      value: 'remove',
-                      child: Text(context.l10n.remove,
-                          style: TextStyle(color: Colors.red)),
+    final theme = Theme.of(context);
+    final selection = _selectionState;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: systemBars(theme),
+      // Back leaves the selection before it leaves the app.
+      child: PopScope(
+        canPop: selection == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _selectionState?.onClearSelection();
+        },
+        child: Stack(
+          children: [
+            const Positioned.fill(child: Wash()),
+            Scaffold(
+              backgroundColor: Colors.transparent,
+              // Content scrolls behind the floating bar. Each list ends with a
+              // spacer of the bar's height, reported as bottom padding.
+              extendBody: true,
+              body: PageView(
+                controller: _pageController,
+                onPageChanged: (i) {
+                  if (_heading != null && _heading != i) return;
+                  setState(() {
+                    _currentIndex = i;
+                    _heading = null;
+                  });
+                },
+                children: [
+                  _KeepAlive(
+                    child: HomeScreen(
+                      shizukuStatus: _shizukuStatus,
+                      shizukuSince: _shizukuReadySince,
+                      onShizukuWarning: _showShizukuWarning,
+                      onRegister: ({
+                        required VoidCallback refresh,
+                        required void Function(Rect? origin) addService,
+                      }) {
+                        _refreshCallbacks[0] = refresh;
+                        _addService = addService;
+                      },
+                      onSelectionChange: (state) =>
+                          setState(() => _selectionState = state),
+                      onUndoChange: _registerUndo,
+                      overflow: _buildOverflow(),
+                      notices: _notices(0),
+                      revoked: _revoked[0] + _revoked[1],
+                      onShowRevoked: () => _onNavTap(_revoked[0] > 0 ? 1 : 2),
+                      onStoppedChange: (n) => setState(() => _stopped = n),
                     ),
-                  ],
-                ),
-              ]
-            : [
-                if (_currentIndex == 0 &&
-                    _shizukuStatus == ShizukuStatus.ready) ...[
-                  IconButton(
-                    icon: const Icon(Icons.play_circle_outline),
-                    tooltip: context.l10n.runMonitorNow,
-                    onPressed: () => _runMonitorNow?.call(),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh),
-                    tooltip: context.l10n.checkStatusesNow,
-                    onPressed: () => _checkStatuses?.call(),
+                  _KeepAlive(
+                    child: AccessibilityMonitorScreen(
+                      onRegisterRefresh: (cb) => _refreshCallbacks[1] = cb,
+                      onUndoChange: _registerUndo,
+                      overflow: _buildOverflow(),
+                      notices: _notices(1),
+                    ),
                   ),
-                ] else if (_currentIndex != 0)
-                  IconButton(
-                    icon: const Icon(Icons.refresh),
-                    tooltip: context.l10n.refresh,
-                    onPressed: () => _refreshCallbacks[_currentIndex]?.call(),
+                  _KeepAlive(
+                    child: NotificationMonitorScreen(
+                      onRegisterRefresh: (cb) => _refreshCallbacks[2] = cb,
+                      overflow: _buildOverflow(),
+                      notices: _notices(2),
+                    ),
                   ),
-                PopupMenuButton<String>(
-                  onSelected: (v) {
-                    if (v == 'undo') _undoAction?.call();
-                    if (v == 'settings') {
-                      Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const SettingsScreen()),
-                      ).then((bannersReset) async {
-                        _loadIntervalSetting();
-                        _refreshCallbacks[0]?.call();
-                        if (bannersReset == true) {
-                          await _reloadBannerStates();
-                          _refreshCallbacks[1]?.call();
-                          _refreshCallbacks[2]?.call();
-                        }
-                      });
-                    }
-                    if (v == 'backup') _backup();
-                    if (v == 'restore') _restore();
-                    if (v == 'about') {
-                      Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const AboutScreen()));
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if (_undoAction != null) ...[
-                      PopupMenuItem(
-                        value: 'undo',
-                        child: Row(children: [
-                          const Icon(Icons.undo, size: 18),
-                          const SizedBox(width: 8),
-                          Text(context.l10n.undoAction(
-                              _undoLabel ?? context.l10n.lastAction)),
-                        ]),
-                      ),
-                      const PopupMenuDivider(),
-                    ],
-                    PopupMenuItem(
-                        value: 'settings', child: Text(context.l10n.settings)),
-                    PopupMenuItem(
-                        value: 'backup', child: Text(context.l10n.backup)),
-                    PopupMenuItem(
-                        value: 'restore', child: Text(context.l10n.restore)),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(
-                        value: 'about', child: Text(context.l10n.about)),
-                  ],
-                ),
-              ],
-      ),
-      body: Column(
-        children: [
-          _buildShizukuBanner(),
-          _buildBatteryBanner(),
-          _buildNotificationPermissionBanner(),
-          _buildToggleExplainerBanner(),
-          _buildMonitoringExplainerBanner(),
-          _buildAppRestartTipBanner(),
-          Expanded(
-            child: PageView(
-              controller: _pageController,
-              onPageChanged: (i) => setState(() => _currentIndex = i),
-              children: [
-                _KeepAlive(
-                  child: HomeScreen(
-                    shizukuStatus: _shizukuStatus,
-                    onRequestShizukuPermission: _requestShizukuPermission,
-                    onRegister: ({
-                      required VoidCallback refresh,
-                      required VoidCallback runMonitorNow,
-                      required VoidCallback checkStatuses,
-                      required VoidCallback addService,
-                    }) {
-                      _refreshCallbacks[0] = refresh;
-                      _runMonitorNow = runMonitorNow;
-                      _checkStatuses = checkStatuses;
-                      _addService = addService;
-                    },
-                    onSelectionChange: (state) =>
-                        setState(() => _selectionState = state),
-                    onUndoChange: _registerUndo,
-                  ),
-                ),
-                _KeepAlive(
-                  child: AccessibilityMonitorScreen(
-                    onRegisterRefresh: (cb) => _refreshCallbacks[1] = cb,
-                    pageController: _pageController,
-                    onUndoChange: _registerUndo,
-                  ),
-                ),
-                _KeepAlive(
-                  child: NotificationMonitorScreen(
-                    onRegisterRefresh: (cb) => _refreshCallbacks[2] = cb,
-                    pageController: _pageController,
-                  ),
-                ),
-              ],
+                ],
+              ),
+              bottomNavigationBar: _buildBottomBar(),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-      floatingActionButton: _currentIndex == 0 && _selectionState == null
-          ? FloatingActionButton.extended(
-              onPressed: _shizukuStatus == ShizukuStatus.ready
-                  ? () => _addService?.call()
-                  : _showShizukuWarning,
-              icon: const Icon(Icons.add),
-              label: Text(context.l10n.addService),
-            )
-          : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: _onNavTap,
-        destinations: [
-          NavigationDestination(
-            icon: Icon(Icons.apps_outlined),
-            selectedIcon: Icon(Icons.apps),
-            label: context.l10n.services,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.accessibility_outlined),
-            selectedIcon: Icon(Icons.accessibility),
-            label: context.l10n.accessibility,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_outlined),
-            selectedIcon: Icon(Icons.notifications),
-            label: context.l10n.notifications,
+    );
+  }
+
+  Widget _buildBottomBar() {
+    final selection = _selectionState;
+    final theme = Theme.of(context);
+    final background = theme.scaffoldBackgroundColor;
+    final still = MediaQuery.disableAnimationsOf(context);
+
+    final nav = lookNotifier.value.nav;
+    // These sit on the edge, so nothing scrolls behind them.
+    final docked = nav.isDocked;
+    final fade = DecoratedBox(
+      // Content fades out under the floating bar.
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.7],
+          colors: [
+            background.withValues(alpha: 0),
+            background.withValues(
+                alpha: docked
+                    ? 0
+                    : lookNotifier.value.blur
+                        ? 0.7
+                        : 0.92),
+          ],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // While selecting, the toolbar takes the navigation bar's place.
+          AnimatedSwitcher(
+            duration: still ? Duration.zero : const Duration(milliseconds: 260),
+            switchInCurve: settleCurve,
+            switchOutCurve: Curves.easeIn,
+            // Unclipped, or the bar's shadow would end in a straight line.
+            transitionBuilder: (child, t) => FadeTransition(
+              opacity: t,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, 0.4), end: Offset.zero)
+                    .animate(t),
+                child: child,
+              ),
+            ),
+            child: selection == null
+                ? KeyedSubtree(
+                    key: const ValueKey('nav'),
+                    child: ExpressiveNavBar(
+                      selectedIndex: _currentIndex,
+                      onDestinationSelected: _onNavTap,
+                      trailing: _buildTabAction(),
+                      style: lookNotifier.value.nav,
+                      destinations: [
+                        ExpressiveNavDestination(
+                          badge: _stopped,
+                          icon: Icons.apps_outlined,
+                          selectedIcon: Icons.apps,
+                          label: context.l10n.services,
+                        ),
+                        ExpressiveNavDestination(
+                          badge: _revoked[0],
+                          icon: Icons.accessibility_outlined,
+                          selectedIcon: Icons.accessibility,
+                          label: context.l10n.accessibility,
+                        ),
+                        ExpressiveNavDestination(
+                          badge: _revoked[1],
+                          icon: Icons.notifications_outlined,
+                          selectedIcon: Icons.notifications,
+                          label: context.l10n.notifications,
+                        ),
+                      ],
+                    ),
+                  )
+                : Padding(
+                    key: const ValueKey('selection'),
+                    padding: EdgeInsets.only(
+                        top: 8,
+                        bottom: MediaQuery.paddingOf(context).bottom + 10),
+                    child: Center(child: _buildSelectionToolbar(selection)),
+                  ),
           ),
         ],
       ),
     );
+    if (!lookNotifier.value.blur || docked) return fade;
+    return Stack(children: [
+      const Positioned.fill(child: EdgeBlur()),
+      fade,
+    ]);
+  }
+
+  Widget _buildSelectionToolbar(SelectionState selection) {
+    final l10n = context.l10n;
+    return SelectionToolbar(
+      count: selection.count,
+      onClose: selection.onClearSelection,
+      onRestart: selection.onRestartSelected,
+      onRemove: selection.onRemoveSelected,
+      menu: PopupMenuButton<String>(
+        onSelected: (v) {
+          switch (v) {
+            case 'enable':
+              selection.onEnableSelected();
+            case 'disable':
+              selection.onDisableSelected();
+            case 'configure':
+              selection.onConfigureSelected();
+            case 'select_all':
+              selection.onSelectAll();
+            case 'invert':
+              selection.onInvertSelection();
+          }
+        },
+        itemBuilder: (_) => [
+          iconMenuItem(
+              'enable', Icons.play_arrow_outlined, l10n.enableMonitoring),
+          iconMenuItem('disable', Icons.block_outlined, l10n.disableMonitoring),
+          iconMenuItem('configure', Icons.tune_outlined, l10n.configure),
+          const PopupMenuDivider(),
+          iconMenuItem('select_all', Icons.select_all, l10n.selectAll),
+          iconMenuItem('invert', Icons.flip, l10n.invertSelection),
+        ],
+      ),
+    );
+  }
+
+  /// The "+" beside the bar: add whatever the tab watches.
+  Widget _buildTabAction() {
+    final adds = _currentIndex == 0;
+    final cs = Theme.of(context).colorScheme;
+    final surfaces = Surfaces.of(context);
+    // Holo had no floating button. Its actions sat in the bar.
+    final holo = lookNotifier.value.nav == NavStyle.kitkat;
+    final glass = surfaces.buttons != Finish.solid && !holo;
+    final button = FloatingActionButton(
+      key: _actionKey,
+      heroTag: null,
+      shape: glass || surfaces.style == AppStyle.oreo
+          ? const CircleBorder()
+          : surfaces.style == AppStyle.expressive
+              ? cookieShape
+              : RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: glass || holo
+          ? Colors.transparent
+          : surfaces.style == AppStyle.oreo
+              ? cs.primary
+              : null,
+      foregroundColor: glass || holo
+          ? cs.onSurface
+          : surfaces.style == AppStyle.oreo
+              ? cs.onPrimary
+              : null,
+      elevation: glass || holo ? 0 : null,
+      highlightElevation: glass || holo ? 0 : null,
+      tooltip: adds ? context.l10n.addService : context.l10n.openSettings,
+      onPressed: switch (_currentIndex) {
+        0 => _shizukuStatus == ShizukuStatus.ready
+            ? () {
+                final box =
+                    _actionKey.currentContext?.findRenderObject() as RenderBox?;
+                _addService?.call(box == null
+                    ? null
+                    : box.localToGlobal(Offset.zero,
+                            ancestor: Navigator.of(context)
+                                .context
+                                .findRenderObject()) &
+                        box.size);
+              }
+            : _showShizukuWarning,
+        1 => () => _system.openAccessibilitySettings(),
+        _ => () => _system.openNotificationListenerSettings(),
+      },
+      child: Icon(adds ? Icons.add : Icons.open_in_new),
+    );
+    if (holo) return button;
+    return switch (surfaces.buttons) {
+      Finish.solid => button,
+      Finish.frosted => CustomPaint(
+          painter: const GlassShadow(),
+          child: FrostedGlass(
+              tint: cs.primaryContainer.withValues(alpha: 0.55),
+              child: button)),
+      Finish.liquid => CustomPaint(
+          painter: const GlassShadow(),
+          child: LiquidGlass(
+              tint: cs.primaryContainer.withValues(alpha: 0.35),
+              child: button)),
+    };
   }
 }
 

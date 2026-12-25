@@ -1,686 +1,386 @@
-import '../l10n/l10n.dart';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-/// Sliver-based expandable app group card.
-/// Must be placed inside a [CustomScrollView]'s slivers list.
-/// Caller owns the [expanded] state to preserve it across scroll recycling.
+import '../l10n/l10n.dart';
+import 'action_sheet.dart';
+import 'connected_choice.dart';
+import 'restart_border.dart';
+import '../look.dart';
+import 'surfaces.dart';
+
+/// One app as a card that opens to show its parts. It has no margin or corners
+/// of its own: a parent shapes a run of them.
+/// The caller owns [expanded], so it survives scrolling.
 class AppGroupCard extends StatelessWidget {
-  final bool expanded;
-  final VoidCallback onToggleExpanded;
-  final String packageName;
-  final String appName;
-  final Uint8List? iconBytes;
-  final Color? appColor;
-  final String subtitle;
-
-  /// 3-state toggle: 0 = disabled, 1 = monitor (silent), 2 = notify.
-  /// Pass null to hide the toggle entirely.
-  final int? groupState;
-  final bool hasIssue;
-  final void Function(int)? onGroupStateChanged;
-
-  final List<PopupMenuEntry<String>> menuItems;
-  final void Function(String) onMenuSelected;
-  final List<Widget> children;
-
-  /// Optional widget to override the default icon/avatar.
-  final Widget? icon;
-
-  /// Called on long-press (normal mode) or on tap (selection mode).
-  final VoidCallback? onSelect;
-
-  final bool isInSelectionMode;
-  final bool isSelected;
-  final bool isPartiallySelected;
-  final bool isRestoredMissing;
-
   const AppGroupCard({
     super.key,
     required this.expanded,
     required this.onToggleExpanded,
     required this.packageName,
     required this.appName,
+    required this.subtitle,
     this.iconBytes,
     this.appColor,
-    required this.subtitle,
+    this.statusColor,
     this.groupState,
-    this.hasIssue = false,
     this.onGroupStateChanged,
-    required this.menuItems,
-    required this.onMenuSelected,
-    required this.children,
-    this.icon,
+    this.dimToggle = false,
+    this.hasIssue = false,
+    this.highlighted = false,
+    this.trailing,
+    this.actions = const [],
+    this.onAction,
+    this.children = const [],
     this.onSelect,
     this.isInSelectionMode = false,
     this.isSelected = false,
     this.isPartiallySelected = false,
     this.isRestoredMissing = false,
+    this.progress,
+    this.first = true,
+    this.last = true,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
+  /// How far a restart of this app has got, or null when none is running.
+  final double? progress;
 
-    final bodyBg = appColor == null
-        ? theme.colorScheme.surfaceContainerLow
-        : Color.alphaBlend(
-            appColor!.withValues(alpha: dark ? 0.22 : 0.10),
-            dark ? const Color(0xFF1C1C1C) : Colors.white,
-          );
+  /// Whether its top and bottom end a run, which makes them rounder.
+  final bool first, last;
 
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverPersistentHeader(
-          pinned: expanded,
-          delegate: _AppGroupCardHeaderDelegate(
-            expanded: expanded,
-            onToggleExpanded: onToggleExpanded,
-            packageName: packageName,
-            appName: appName,
-            iconBytes: iconBytes,
-            appColor: appColor,
-            subtitle: subtitle,
-            groupState: groupState,
-            hasIssue: hasIssue,
-            onGroupStateChanged: onGroupStateChanged,
-            menuItems: menuItems,
-            onMenuSelected: onMenuSelected,
-            icon: icon,
-            onSelect: onSelect,
-            isInSelectionMode: isInSelectionMode,
-            isSelected: isSelected,
-            isPartiallySelected: isPartiallySelected,
-            isRestoredMissing: isRestoredMissing,
-          ),
-        ),
-        if (children.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(12),
-                  bottomRight: Radius.circular(12),
-                ),
-                child: AnimatedSize(
-                  duration: const Duration(milliseconds: 260),
-                  reverseDuration: const Duration(milliseconds: 220),
-                  curve: Curves.easeInOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: expanded
-                      ? ColoredBox(
-                          color: bodyBg,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (int i = 0; i < children.length; i++) ...[
-                                children[i],
-                                if (i < children.length - 1)
-                                  Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: theme.colorScheme.outlineVariant
-                                        .withValues(alpha: 0.5),
-                                  ),
-                              ],
-                            ],
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _AppGroupCardHeaderDelegate extends SliverPersistentHeaderDelegate {
   final bool expanded;
   final VoidCallback onToggleExpanded;
   final String packageName;
   final String appName;
+  final String subtitle;
   final Uint8List? iconBytes;
   final Color? appColor;
-  final String subtitle;
+
+  /// Stripe down the left edge: running, stopped or off at a glance.
+  final Color? statusColor;
+
+  /// 0 = off, 1 = monitor silently, 2 = notify. Null hides the choice.
   final int? groupState;
-  final bool hasIssue;
   final void Function(int)? onGroupStateChanged;
-  final List<PopupMenuEntry<String>> menuItems;
-  final void Function(String) onMenuSelected;
-  final Widget? icon;
+
+  /// Nothing is being watched, so the choice steps back.
+  final bool dimToggle;
+  final bool hasIssue;
+
+  /// Picked out, for instance by a finger on the dial.
+  final bool highlighted;
+
+  /// Sits before the chevron.
+  final Widget? trailing;
+  final List<SheetAction> actions;
+  final void Function(String)? onAction;
+  final List<Widget> children;
+
+  /// Long press normally, tap while selecting.
   final VoidCallback? onSelect;
   final bool isInSelectionMode;
   final bool isSelected;
   final bool isPartiallySelected;
   final bool isRestoredMissing;
 
-  const _AppGroupCardHeaderDelegate({
-    required this.expanded,
-    required this.onToggleExpanded,
-    required this.packageName,
-    required this.appName,
-    this.iconBytes,
-    this.appColor,
-    required this.subtitle,
-    this.groupState,
-    this.hasIssue = false,
-    this.onGroupStateChanged,
-    required this.menuItems,
-    required this.onMenuSelected,
-    this.icon,
-    this.onSelect,
-    this.isInSelectionMode = false,
-    this.isSelected = false,
-    this.isPartiallySelected = false,
-    this.isRestoredMissing = false,
-  });
+  /// The rows in an open card, closer to the page's colour. The card stays one
+  /// colour from top to bottom, so the rows are what stands out.
+  static Color rowColor(ThemeData theme, Color? appColor) {
+    final surface = theme.colorScheme.surface;
+    if (Surfaces.ofTheme(theme).style.isOld && appColor == null) {
+      return Colors.transparent;
+    }
+    if (Surfaces.ofTheme(theme).cards != Finish.solid) {
+      return surface.withValues(
+          alpha: theme.brightness == Brightness.dark ? 0.4 : 0.55);
+    }
+    return Color.alphaBlend(surface.withValues(alpha: 0.85),
+        appColor ?? theme.colorScheme.surfaceContainerHigh);
+  }
+
+  /// What reads on the app's colour, as it looks over the page.
+  Color _onApp(ThemeData theme) =>
+      ThemeData.estimateBrightnessForColor(Color.alphaBlend(
+                  Surfaces.ofTheme(theme).cardFill(theme.colorScheme, appColor),
+                  theme.scaffoldBackgroundColor)) ==
+              Brightness.dark
+          ? Colors.white
+          : Colors.black87;
 
   @override
-  double get minExtent => 80;
-  @override
-  double get maxExtent => 80;
-
-  @override
-  bool shouldRebuild(_AppGroupCardHeaderDelegate old) =>
-      expanded != old.expanded ||
-      packageName != old.packageName ||
-      appName != old.appName ||
-      iconBytes != old.iconBytes ||
-      appColor != old.appColor ||
-      subtitle != old.subtitle ||
-      groupState != old.groupState ||
-      hasIssue != old.hasIssue ||
-      icon != old.icon ||
-      isInSelectionMode != old.isInSelectionMode ||
-      isSelected != old.isSelected ||
-      isPartiallySelected != old.isPartiallySelected ||
-      isRestoredMissing != old.isRestoredMissing;
-
-  @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final surfaces = Surfaces.of(context);
+    final fg = appColor == null ? cs.onSurface : _onApp(theme);
 
-    final Color? headerFg = appColor == null
-        ? null
-        : (ThemeData.estimateBrightnessForColor(appColor!) == Brightness.dark
-            ? Colors.white
-            : Colors.black87);
+    // Glass is the parent's, so only an app's own colour goes on top of it.
+    var fill = surfaces.cards == Finish.solid
+        ? surfaces.cardFill(cs, appColor)
+        : appColor == null
+            ? Colors.transparent
+            : surfaces.cardFill(cs, appColor);
+    // Nothing else would hold an open one together.
+    if (expanded && surfaces.style.isOld && appColor == null) {
+      fill = cs.onSurface.withValues(alpha: 0.055);
+    }
+    if (isSelected || isPartiallySelected) {
+      fill = Color.alphaBlend(cs.primary.withValues(alpha: 0.18), fill);
+    } else if (highlighted) {
+      fill = Color.alphaBlend(cs.primary.withValues(alpha: 0.12), fill);
+    }
 
-    final dark = theme.brightness == Brightness.dark;
+    // The header grows with the text size instead of clipping it.
+    final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final height = 72 + math.max(0.0, textScale - 1) * 80;
 
-    final bodyBg = appColor == null
-        ? theme.colorScheme.surfaceContainerLow
-        : Color.alphaBlend(
-            appColor!.withValues(alpha: dark ? 0.22 : 0.10),
-            dark ? const Color(0xFF1C1C1C) : Colors.white,
+    final status = isRestoredMissing ? context.l10n.appNotInstalled : subtitle;
+    final bad = isRestoredMissing || hasIssue;
+
+    final avatar = iconBytes != null
+        ? CircleAvatar(
+            radius: 20,
+            backgroundImage: MemoryImage(iconBytes!),
+            backgroundColor: Colors.transparent,
+          )
+        : CircleAvatar(
+            radius: 20,
+            backgroundColor: appColor ?? cs.primaryContainer,
+            child: Text(
+              appName.isNotEmpty ? appName.characters.first.toUpperCase() : '?',
+              style: TextStyle(
+                  color: appColor == null ? cs.onPrimaryContainer : fg),
+            ),
           );
 
-    Color bgColor = appColor ?? theme.colorScheme.surfaceContainerHighest;
-    if (isSelected || isPartiallySelected) {
-      bgColor = Color.alphaBlend(
-          theme.colorScheme.primary.withValues(alpha: 0.15), bgColor);
-    }
-    final fg = headerFg ?? theme.colorScheme.onSurface;
-
-    final cardRadius = BorderRadius.only(
-      topLeft: const Radius.circular(12),
-      topRight: const Radius.circular(12),
-      bottomLeft: expanded ? Radius.zero : const Radius.circular(12),
-      bottomRight: expanded ? Radius.zero : const Radius.circular(12),
+    // While selecting, the icon turns into the tick.
+    final picked = isSelected || isPartiallySelected;
+    final leading = SizedBox.square(
+      dimension: 40,
+      child: AnimatedSwitcher(
+        duration: still ? Duration.zero : const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOutBack,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, t) => ScaleTransition(
+          scale: Tween(begin: 0.4, end: 1.0).animate(t),
+          child: RotationTransition(
+            turns: Tween(begin: -0.12, end: 0.0).animate(t),
+            child: FadeTransition(opacity: t, child: child),
+          ),
+        ),
+        child: picked
+            ? DecoratedBox(
+                key: ValueKey('picked-$isSelected'),
+                decoration: ShapeDecoration(
+                  color: cs.primary,
+                  shape: cookieShape,
+                ),
+                child: Center(
+                  child: Icon(isSelected ? Icons.check : Icons.remove,
+                      size: 22, color: cs.onPrimary),
+                ),
+              )
+            : KeyedSubtree(key: const ValueKey('icon'), child: avatar),
+      ),
     );
 
-    final Widget avatar = icon ??
-        (iconBytes != null
-            ? CircleAvatar(
-                radius: 20,
-                backgroundImage: MemoryImage(iconBytes!),
-                backgroundColor: Colors.transparent,
-              )
-            : CircleAvatar(
-                radius: 20,
-                backgroundColor: appColor ?? theme.colorScheme.primaryContainer,
-                child: Text(
-                  packageName.isNotEmpty
-                      ? packageName.split('.').last[0].toUpperCase()
-                      : '?',
-                  style: TextStyle(
-                      color: headerFg ?? theme.colorScheme.onPrimaryContainer),
-                ),
-              ));
-
-    return ColoredBox(
-      color: theme.colorScheme.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        child: Material(
-          color: bgColor,
-          borderRadius: cardRadius,
-          elevation: overlapsContent ? 4 : 1,
-          shadowColor: Colors.black26,
-          child: InkWell(
-            borderRadius: cardRadius,
-            onTap: isInSelectionMode && onSelect != null
-                ? onSelect
-                : onToggleExpanded,
-            onLongPress: !isInSelectionMode ? onSelect : null,
-            child: SizedBox(
-              height: 72,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    if (isInSelectionMode)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: isPartiallySelected
-                            ? Icon(Icons.indeterminate_check_box_outlined,
-                                color: fg, size: 20)
-                            : (isSelected
-                                ? Icon(Icons.check_box, color: fg, size: 20)
-                                : Icon(Icons.check_box_outline_blank,
-                                    color: fg.withValues(alpha: 0.5),
-                                    size: 20)),
-                      ),
-                    avatar,
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Tooltip(
-                            message: appName,
-                            waitDuration: const Duration(milliseconds: 350),
-                            child: Text(
-                              appName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              softWrap: true,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: fg,
-                              ),
-                            ),
+    final header = Material(
+      color: fill,
+      child: Semantics(
+        selected: picked,
+        expanded: expanded,
+        child: InkWell(
+          onTap: isInSelectionMode && onSelect != null
+              ? onSelect
+              : onToggleExpanded,
+          onLongPress: !isInSelectionMode ? onSelect : null,
+          child: AnimatedContainer(
+            duration: still ? Duration.zero : const Duration(milliseconds: 300),
+            height: height,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16, right: 4),
+              child: Row(
+                children: [
+                  leading,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          appName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: surfaces.style.isOld ? 16 : 15,
+                            height: 1.25,
+                            fontWeight: surfaces.titleWeight,
+                            color: fg,
                           ),
-                          Text(
-                            subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            softWrap: false,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 11,
-                              color: headerFg?.withValues(alpha: 0.75) ??
-                                  theme.colorScheme.onSurfaceVariant,
-                            ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          status,
+                          maxLines: height > 80 ? 2 : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            fontWeight: bad ? FontWeight.w600 : null,
+                            // Coloured cards keep their own contrast.
+                            color: appColor != null
+                                ? fg.withValues(alpha: bad ? 1 : 0.75)
+                                : (bad ? cs.error : cs.onSurfaceVariant),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                          if (isRestoredMissing)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.warning_amber_rounded,
-                                      size: 11, color: theme.colorScheme.error),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    context.l10n.appNotInstalled,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      fontSize: 10,
-                                      color: theme.colorScheme.error,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    if (groupState != null && onGroupStateChanged != null)
-                      _buildToggle(theme, fg, bodyBg, appColor: appColor),
-                    if (menuItems.isNotEmpty)
-                      PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert, size: 20, color: fg),
-                        padding: EdgeInsets.zero,
-                        onSelected: onMenuSelected,
-                        itemBuilder: (_) => menuItems,
-                        elevation: 4,
-                      ),
-                    _ExpandChevron(expanded: expanded, color: fg),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (trailing != null) trailing!,
+                  SizedBox(
+                    width: 40,
+                    child: AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: still
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeInOutCubic,
+                      child: Icon(Icons.expand_more,
+                          size: 22, color: fg.withValues(alpha: 0.7)),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
     );
-  }
 
-  Widget _buildToggle(ThemeData theme, Color fg, Color bodyBg,
-      {Color? appColor}) {
-    final cs = theme.colorScheme;
-    final headerBg = appColor ?? cs.surfaceContainerLow;
-    return _GroupToggle(
-      value: groupState!,
-      hasIssue: hasIssue,
-      appColor: appColor,
-      bodyBg: bodyBg,
-      fg: fg,
-      darkHeader:
-          ThemeData.estimateBrightnessForColor(headerBg) == Brightness.dark,
-      cs: cs,
-      onChanged: onGroupStateChanged!,
-    );
-  }
-}
-
-class _ExpandChevron extends StatefulWidget {
-  final bool expanded;
-  final Color color;
-
-  const _ExpandChevron({required this.expanded, required this.color});
-
-  @override
-  State<_ExpandChevron> createState() => _ExpandChevronState();
-}
-
-class _ExpandChevronState extends State<_ExpandChevron>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 220),
-    reverseDuration: const Duration(milliseconds: 180),
-    value: widget.expanded ? 1 : 0,
-  );
-
-  late final Animation<double> _turns = Tween<double>(begin: 0, end: 0.5)
-      .animate(
-          CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic));
-
-  @override
-  void didUpdateWidget(covariant _ExpandChevron oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.expanded != oldWidget.expanded) {
-      if (widget.expanded) {
-        _controller.forward();
-      } else {
-        _controller.reverse();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _turns,
-      child: Icon(Icons.expand_more, color: widget.color),
-    );
-  }
-}
-
-class _GroupToggle extends StatefulWidget {
-  final int value;
-  final bool hasIssue;
-  final Color? appColor;
-  final Color bodyBg;
-  final Color fg;
-  final bool darkHeader;
-  final ColorScheme cs;
-  final void Function(int) onChanged;
-
-  const _GroupToggle({
-    required this.value,
-    required this.hasIssue,
-    this.appColor,
-    required this.bodyBg,
-    required this.fg,
-    required this.darkHeader,
-    required this.cs,
-    required this.onChanged,
-  });
-
-  @override
-  State<_GroupToggle> createState() => _GroupToggleState();
-}
-
-class _GroupToggleState extends State<_GroupToggle> {
-  int? _dragState;
-
-  static const _totalWidth = 32.0 * 3;
-  static const _height = 32.0;
-  static const _trackPad = 1.0;
-  static const _slotWidth = (_totalWidth - 2 * _trackPad) / 3;
-
-  int get _current => _dragState ?? widget.value;
-
-  double _thumbSize(int state) =>
-      _height - (state == 0 ? 12.0 : 8.0 * _trackPad);
-
-  double _thumbLeft(int state) {
-    final ts = _thumbSize(state);
-    return _trackPad + _slotWidth * state + (_slotWidth - ts) / 2;
-  }
-
-  int _slotAt(double localX) {
-    final inner =
-        (localX - _trackPad).clamp(0.0, _totalWidth - 2 * _trackPad - 0.001);
-    return (inner / _slotWidth).floor().clamp(0, 2);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = widget.cs;
-    final current = _current;
-    final dragging = _dragState != null;
-
-    final bool colorful = widget.appColor != null;
-    final bool darkMode = cs.brightness == Brightness.dark;
-    final Color colorBase = darkMode ? const Color(0xFF1C1C1C) : Colors.white;
-
-    final Color state2Pill = colorful
-        ? Color.alphaBlend(widget.appColor!.withValues(alpha: 0.60), colorBase)
-        : cs.primary;
-
-    final Color pillColor = switch (current) {
-      0 => Colors.transparent,
-      1 => widget.hasIssue ? cs.errorContainer : state2Pill,
-      _ => state2Pill,
-    };
-    final Color activeOnPill = colorful
-        ? (ThemeData.estimateBrightnessForColor(state2Pill) == Brightness.dark
-            ? Colors.white
-            : Colors.black87)
-        : cs.onPrimary;
-    final Color onPill = switch (current) {
-      0 => cs.onError,
-      1 => widget.hasIssue ? cs.onErrorContainer : activeOnPill,
-      _ => activeOnPill,
-    };
-    final Color trackBg = colorful
-        ? (widget.darkHeader
-            ? Colors.white.withValues(alpha: 0.15)
-            : Colors.black.withValues(alpha: 0.10))
-        : cs.surfaceContainerLow;
-    final Color borderColor = colorful
-        ? widget.bodyBg
-        : (widget.darkHeader
-            ? Colors.white.withValues(alpha: 0.40)
-            : Colors.black.withValues(alpha: current == 0 ? 0.5 : 0.22));
-    final Color dimColor = widget.appColor != null
-        ? (widget.darkHeader
-            ? Colors.white.withValues(alpha: 0.50)
-            : Colors.black.withValues(alpha: 0.38))
-        : cs.onSurfaceVariant.withValues(alpha: 0.6);
-
-    final icons = [
-      current >= 1 ? Icons.check_circle_outline : Icons.block_outlined,
-      Icons.visibility,
-      Icons.notifications_active,
-    ];
-
-    final thumbSize = _thumbSize(current);
-    final thumbLeft = _thumbLeft(current);
-    final dur = dragging ? Duration.zero : const Duration(milliseconds: 250);
-
-    final stateLabels = [
-      context.l10n.disabled,
-      context.l10n.monitoring,
-      context.l10n.monitoringAndNotifications
-    ];
-
-    return Semantics(
-      label: context.l10n.serviceMonitoring,
-      value: stateLabels[current],
-      increasedValue: current < 2 ? stateLabels[current + 1] : null,
-      decreasedValue: current > 0 ? stateLabels[current - 1] : null,
-      onIncrease: current < 2 ? () => widget.onChanged(current + 1) : null,
-      onDecrease: current > 0 ? () => widget.onChanged(current - 1) : null,
-      child: Focus(
-        onKeyEvent: (node, event) {
-          if (event is KeyDownEvent) {
-            if (event.logicalKey == LogicalKeyboardKey.arrowRight &&
-                current < 2) {
-              widget.onChanged(current + 1);
-              return KeyEventResult.handled;
-            }
-            if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
-                current > 0) {
-              widget.onChanged(current - 1);
-              return KeyEventResult.handled;
-            }
-            if (event.logicalKey == LogicalKeyboardKey.select ||
-                event.logicalKey == LogicalKeyboardKey.enter) {
-              widget.onChanged((current + 1) % 3);
-              return KeyEventResult.handled;
-            }
-          }
-          return KeyEventResult.ignored;
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // Tap: determine slot from touch position, commit immediately.
-          onTapUp: (d) => widget.onChanged(_slotAt(d.localPosition.dx)),
-          // Drag: snap thumb to each slot as finger moves, commit on release.
-          onHorizontalDragUpdate: (d) {
-            final s = _slotAt(d.localPosition.dx);
-            if (s != _dragState) setState(() => _dragState = s);
-          },
-          onHorizontalDragEnd: (_) {
-            final s = _dragState ?? widget.value;
-            setState(() => _dragState = null);
-            widget.onChanged(s);
-          },
-          onHorizontalDragCancel: () => setState(() => _dragState = null),
-          child: SizedBox(
-            width: _totalWidth,
-            height: _height,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: trackBg,
-                      borderRadius: BorderRadius.circular(_height / 2),
-                      border: Border.all(color: borderColor, width: 1.5),
-                    ),
-                  ),
+    final mode = groupState == null || onGroupStateChanged == null
+        ? null
+        : ColoredBox(
+            color: Colors.transparent,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: Opacity(
+                opacity: dimToggle ? 0.45 : 1,
+                child: ConnectedChoice(
+                  value: groupState!,
+                  onChanged: onGroupStateChanged!,
+                  options: [
+                    (Icons.block_outlined, context.l10n.off),
+                    (Icons.visibility, context.l10n.monitor),
+                    (Icons.campaign_outlined, context.l10n.notify),
+                  ],
+                  selectedColor: appColor == null ? null : fg,
+                  onSelectedColor: appColor,
+                  color: appColor == null ? null : fg.withValues(alpha: 0.14),
+                  onColor: appColor == null ? null : fg,
                 ),
-                Positioned(
-                  left: _trackPad,
-                  top: _trackPad,
-                  bottom: _trackPad,
-                  child: AnimatedContainer(
-                    duration: dur,
-                    curve: Curves.easeInOut,
-                    width: _slotWidth * (current + 1),
-                    decoration: BoxDecoration(
-                      color: pillColor,
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                  ),
-                ),
-                AnimatedPositioned(
-                  duration: dur,
-                  curve: Curves.easeInOut,
-                  left: thumbLeft,
-                  top: _height / 2 - thumbSize / 2,
-                  child: AnimatedContainer(
-                    duration: dur,
-                    width: thumbSize,
-                    height: thumbSize,
-                    decoration: BoxDecoration(
-                      color: current == 0
-                          ? (colorful
-                              ? widget.bodyBg
-                              : (darkMode
-                                  ? const Color(0xFF4E5057)
-                                  : Colors.black54))
-                          : (colorful
-                              ? widget.appColor!
-                              : (darkMode ? cs.onPrimary : Colors.white)),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: current > 0
-                              ? Colors.black.withValues(alpha: 0.22)
-                              : Colors.transparent,
-                          blurRadius: current == 0 ? 0 : 4,
-                          spreadRadius: current == 0 ? 0 : 1,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: _trackPad,
-                  top: 0,
-                  right: _trackPad,
-                  bottom: 0,
-                  child: Row(
-                    children: List.generate(
-                        3,
-                        (i) => SizedBox(
-                              width: _slotWidth,
-                              child: Icon(
-                                icons[i],
-                                size: 15,
-                                color: (current == 0 && i == 0)
-                                    ? (cs.brightness == Brightness.dark
-                                        ? const Color(0xFF80828A)
-                                        : Colors.black45)
-                                    : (i < current || i == 0
-                                        ? onPill
-                                        : (i == current
-                                            ? (colorful && current >= 1
-                                                ? (ThemeData.estimateBrightnessForColor(
-                                                            widget.appColor!) ==
-                                                        Brightness.dark
-                                                    ? Colors.white
-                                                    : Colors.black87)
-                                                : pillColor)
-                                            : dimColor)),
-                              ),
-                            )),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          );
+
+    final stripe = surfaces.stripe ? statusColor : null;
+    final line = surfaces.divider(cs, last: last);
+    final content = _content(context, fill, header, mode, still);
+    final corners = BorderRadius.vertical(
+        top: Radius.circular(first ? surfaces.outer : surfaces.inner),
+        bottom: Radius.circular(last ? surfaces.outer : surfaces.inner));
+    return RestartBorder(
+      progress: progress,
+      corners: corners,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        // The whole card, open or not, because the state is the app's.
+        decoration: BoxDecoration(
+          border: stripe == null
+              ? null
+              : BorderDirectional(start: BorderSide(color: stripe, width: 5)),
         ),
+        child: line == null
+            ? content
+            : Stack(children: [
+                content,
+                PositionedDirectional(
+                  // Lines up with the words, after the icon.
+                  start: surfaces.style == AppStyle.ios ? 70 : 0,
+                  end: 0,
+                  bottom: 0,
+                  height: 1,
+                  child: ColoredBox(color: line),
+                ),
+              ]),
       ),
+    );
+  }
+
+  /// The first two actions by name, the rest behind "More".
+  Widget _footer(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    // On a coloured card, whatever reads on that colour.
+    final ink = appColor == null ? cs.onSecondaryContainer : _onApp(theme);
+    final fill =
+        appColor == null ? cs.secondaryContainer : ink.withValues(alpha: 0.14);
+    final shown = actions.take(2).toList();
+    Future<void> more() async {
+      final choice = await showActionSheet(
+        context,
+        header: Text(appName, style: Theme.of(context).textTheme.titleLarge),
+        actions: actions.skip(2).toList(),
+      );
+      if (choice != null) onAction?.call(choice);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+      child: ConnectedActions(
+        fill: fill,
+        ink: ink,
+        actions: [
+          for (final a in shown)
+            (a.icon, a.label, () => onAction?.call(a.value)),
+          if (actions.length > 2)
+            (Icons.more_horiz, context.l10n.cardMore, () => more()),
+        ],
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, Color fill, Widget header, Widget? mode,
+      bool still) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        AnimatedSize(
+          duration: still ? Duration.zero : const Duration(milliseconds: 280),
+          reverseDuration:
+              still ? Duration.zero : const Duration(milliseconds: 220),
+          curve: settleCurve,
+          alignment: Alignment.topCenter,
+          child: !expanded
+              ? const SizedBox(width: double.infinity)
+              : ColoredBox(
+                  color: fill,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (mode != null) mode,
+                      ...children,
+                      if (actions.isNotEmpty) _footer(context),
+                    ],
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

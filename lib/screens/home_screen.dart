@@ -1,9 +1,9 @@
+import '../look.dart';
 import '../l10n/l10n.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:palette_generator/palette_generator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import '../app_settings_notifier.dart';
 import '../models/monitored_service.dart';
@@ -13,15 +13,26 @@ import '../services/shizuku_service.dart';
 import '../services/storage_service.dart';
 import '../services/app_info_service.dart';
 import '../services/database_service.dart';
-import '../services/diagnostics_service.dart';
 import '../services/system_service.dart';
+import '../widgets/action_sheet.dart';
 import '../widgets/app_group_card.dart';
+import '../widgets/expressive_loader.dart';
+import '../widgets/m3e_dismissable/m3e_dismissible.dart';
 import '../widgets/service_tile.dart';
 import '../widgets/undo_snack_bar.dart';
+import '../widgets/report_issue.dart';
+import '../widgets/reveal_route.dart';
+import '../widgets/section_label.dart';
+import '../widgets/swipe_style.dart';
+import '../widgets/watch_header.dart';
+import '../models/keeper_gap.dart';
+import '../models/watch_summary.dart';
+import '../watch_toast.dart';
 import 'service_picker_screen.dart';
 import 'service_detail_screen.dart';
 import 'app_settings_screen.dart';
 import 'service_audit_screen.dart';
+import '../widgets/surfaces.dart';
 
 class SelectionState {
   final int count;
@@ -49,23 +60,43 @@ class SelectionState {
 
 class HomeScreen extends StatefulWidget {
   final ShizukuStatus shizukuStatus;
-  final Future<void> Function() onRequestShizukuPermission;
+  final DateTime? shizukuSince;
+
+  /// Something needs Shizuku, which is not ready.
+  final VoidCallback onShizukuWarning;
   final void Function({
     required VoidCallback refresh,
-    required VoidCallback runMonitorNow,
-    required VoidCallback checkStatuses,
-    required VoidCallback addService,
+    required void Function(Rect? origin) addService,
   }) onRegister;
+
+  /// The app menu, shown beside "Check now".
+  final Widget overflow;
+
+  /// Cards about permissions and tips, shown above the apps.
+  final List<Widget> notices;
+
+  /// Revoked permissions on the other tabs, and the way to them.
+  final int revoked;
+  final VoidCallback? onShowRevoked;
+
+  /// How many services are stopped, whenever that changes.
+  final ValueChanged<int>? onStoppedChange;
   final void Function(SelectionState?)? onSelectionChange;
   final void Function(String? label, VoidCallback? action)? onUndoChange;
 
   const HomeScreen({
     super.key,
     required this.shizukuStatus,
-    required this.onRequestShizukuPermission,
+    this.shizukuSince,
+    required this.onShizukuWarning,
     required this.onRegister,
     this.onSelectionChange,
     this.onUndoChange,
+    this.overflow = const SizedBox.shrink(),
+    this.notices = const [],
+    this.revoked = 0,
+    this.onShowRevoked,
+    this.onStoppedChange,
   });
 
   @override
@@ -84,7 +115,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Map<String, Uint8List?> _iconCache = {};
   Map<String, String> _appNameCache = {};
   Map<String, Color> _appColorCache = {};
-  bool _useAppColors = false;
   bool _globalIntervalEnabled = true;
   int _defaultIntervalMinutes = 15;
   bool _loading = true;
@@ -95,6 +125,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _checkingServices = <String>{};
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
+  List<AuditEvent> _restarts = [];
+  DateTime? _restartsLoadedAt;
+  bool _busy = false;
+  final _scroll = ScrollController();
+
+  /// Services done, failed and to do, for each app being restarted.
+  final _progress = <String, ({int done, int failed, int total})>{};
+
+  /// The app whose services are starting right now.
+  String? _restartingApp;
+  List<KeeperGap> _gaps = [];
+  int _stoppedCount = 0;
+
+  /// The quarter hour under a finger on the dial.
+  int? _scrub;
+
+  /// Section names the user has folded away.
+  final _folded = <String>{};
+
+  /// A pull to refresh is past its trigger point.
+  bool _pulling = false;
   bool get _isInSelectionMode => _selectedServices.isNotEmpty;
 
   @override
@@ -106,8 +157,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _manager = ServiceManager(_shizuku);
     widget.onRegister(
       refresh: _reload,
-      runMonitorNow: _runMonitorNow,
-      checkStatuses: _refreshStatuses,
       addService: _addService,
     );
     _init();
@@ -118,19 +167,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     colorfulCardsNotifier.removeListener(_onColorfulCardsChanged);
     WidgetsBinding.instance.removeObserver(this);
     _stopClockTicker();
+    _scroll.dispose();
     super.dispose();
   }
 
   void _onColorfulCardsChanged() {
     if (!mounted) return;
-    setState(() => _useAppColors = colorfulCardsNotifier.value);
-    if (_useAppColors) _generateAppColors();
+    setState(() {});
+    _generateAppColors();
   }
 
   @override
   void didUpdateWidget(HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _loadColorPreference();
+    // Shizuku can become ready after the services have loaded.
+    if (!_loading && oldWidget.shizukuStatus != widget.shizukuStatus) {
+      _refreshStatuses();
+    }
   }
 
   @override
@@ -138,8 +191,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _now = DateTime.now();
       _startClockTicker();
-      _loadColorPreference();
-      _loadServices();
+      _loadServices().then((_) => _refreshStatuses());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive) {
@@ -151,12 +203,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _clockTimer?.cancel();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      final previous = _now;
       _now = DateTime.now();
 
       final shouldTickUi = _globalIntervalEnabled &&
           _services.any((s) => s.enabled && s.lastChecked != null);
-      if (shouldTickUi) {
+      // Everything here is told in minutes, so a few seconds late is on time.
+      if ((shouldTickUi && _now.second % 5 == 0) ||
+          previous.minute != _now.minute) {
         setState(() {});
+      }
+      // The native side restarts services while this screen is open.
+      final loadedAt = _restartsLoadedAt;
+      if (loadedAt != null && _now.difference(loadedAt).inSeconds >= 30) {
+        _loadRestarts();
       }
 
       if (shouldTickUi) {
@@ -165,12 +225,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _loadRestarts([Map<String, bool>? known]) async {
+    final now = DateTime.now();
+    _restartsLoadedAt = now;
+    final restarts =
+        await _db.restartsSince(now.subtract(const Duration(hours: 24)));
+    final gaps = await _storage.loadKeeperGaps();
+    final refused = known ?? await _system.unstartableServices();
+    if (mounted) {
+      setState(() {
+        _services = [for (final s in _services) s.withRefusals(refused)];
+        final unstartable = {
+          for (final s in _services)
+            if (s.unstartable) s.fullServiceName
+        };
+        // Nobody can fix those, and a queued relaunch has yet to happen, so
+        // neither is a failure. History keeps them.
+        _restarts = [
+          for (final e in restarts)
+            if (e.eventType != AuditEventType.restartFailed ||
+                !(unstartable.contains('${e.packageName}/${e.serviceClass}') ||
+                    (e.notes ?? '').contains(ServiceManager.relaunchQueued)))
+              e
+        ];
+        _gaps = gaps;
+      });
+      _feelMend();
+    }
+  }
+
+  /// Runs [work] with the dial's light going round.
+  Future<void> _whileBusy(Future<void> Function() work) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await work();
+      await _loadRestarts();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkNow() async {
+    if (widget.shizukuStatus != ShizukuStatus.ready) {
+      widget.onShizukuWarning();
+      return;
+    }
+    await _whileBusy(() async {
+      await _runMonitorNow();
+      // The native pass runs in the background, so give it a moment.
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (mounted) await _refreshStatuses();
+    });
+  }
+
   void _checkOverdueServices() {
     if (widget.shizukuStatus != ShizukuStatus.ready) return;
     if (!_globalIntervalEnabled) return;
     for (final s in _services) {
       if (!s.enabled || s.lastChecked == null) continue;
-      final key = '${s.packageName}/${s.serviceClass}';
+      final key = s.fullServiceName;
       if (_checkingServices.contains(key)) continue;
       final elapsed = _now.difference(s.lastChecked!).inSeconds;
       if (elapsed >= _effectiveInterval(s) * 60) {
@@ -192,36 +306,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final missing = await _storage.loadRestoredMissingPackages();
     if (mounted) setState(() => _restoredMissingPackages = missing);
     await _system.rescheduleAllMonitorWork();
+    if (!mounted) return;
     setState(() => _loading = false);
+    await _refreshStatuses();
   }
 
   Future<void> _reload() async {
     final oldDefault = _defaultIntervalMinutes;
+    final wasOn = _globalIntervalEnabled;
     await _loadSettings();
     await _loadServices();
     final missing = await _storage.loadRestoredMissingPackages();
     if (mounted) setState(() => _restoredMissingPackages = missing);
-    if (_defaultIntervalMinutes != oldDefault) {
+    if (_defaultIntervalMinutes != oldDefault ||
+        _globalIntervalEnabled != wasOn) {
       await _rescheduleGlobalIntervalServices();
     }
   }
 
   Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+    final enabled = await _storage.getGlobalIntervalEnabled();
+    final minutes = await _storage.getDefaultCheckInterval();
     if (mounted) {
       setState(() {
-        _useAppColors = prefs.getBool('use_app_colors') ?? false;
-        _globalIntervalEnabled =
-            prefs.getBool('global_interval_enabled') ?? true;
-        _defaultIntervalMinutes = prefs.getInt('default_check_interval') ?? 15;
+        _globalIntervalEnabled = enabled;
+        _defaultIntervalMinutes = minutes;
       });
     }
-  }
-
-  Future<void> _loadColorPreference() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted)
-      setState(() => _useAppColors = prefs.getBool('use_app_colors') ?? false);
   }
 
   int _effectiveInterval(MonitoredService service) =>
@@ -235,11 +346,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _rescheduleGlobalIntervalServices() async {
     for (final s in _services) {
-      if (s.customIntervalMinutes == null) {
-        final updated = s.copyWith(intervalMinutes: _defaultIntervalMinutes);
-        await _storage.updateService(updated);
-        if (s.enabled && _globalIntervalEnabled) await _scheduleWork(updated);
-      }
+      final updated = s.customIntervalMinutes != null
+          ? s
+          : s.copyWith(intervalMinutes: _defaultIntervalMinutes);
+      await _storage.updateService(updated);
+      // Cancels it when checks are off.
+      await _scheduleWork(updated);
     }
   }
 
@@ -258,20 +370,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _loadServices() async {
-    final list = await _storage.loadServices();
+    final saved = await _storage.loadServices();
+    final refused = await _system.unstartableServices();
+    final list = [for (final s in saved) s.withRefusals(refused)];
     if (mounted) {
       setState(() {
         _services = list;
         if (_selectedServices.isNotEmpty) {
           final validKeys =
-              list.map((s) => '${s.packageName}/${s.serviceClass}').toSet();
+              list.map((s) => s.fullServiceName).toSet();
           _selectedServices.removeWhere((k) => !validKeys.contains(k));
         }
       });
       _notifySelection();
+      _feelMend();
     }
     _fetchIconsAndNames(list);
+    _loadRestarts(refused);
     _system.startKeeperService(list.length);
+    // That start is what records how long the app was off before it.
+    if (_loading) Timer(const Duration(seconds: 2), _loadRestarts);
     _cleanupUninstalledServices(list);
   }
 
@@ -305,11 +423,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _fetchIconsAndNames(List<MonitoredService> services) async {
     final packages = services.map((s) => s.packageName).toSet();
-    final icons = await Future.wait(
-      packages
-          .map((pkg) async => MapEntry(pkg, await _appInfo.getAppIcon(pkg))),
-    );
-    if (mounted) {
+    final icons = await Future.wait([
+      for (final pkg in packages)
+        if (_iconCache[pkg] == null)
+          _appInfo.getAppIcon(pkg).then((icon) => MapEntry(pkg, icon))
+    ]);
+    if (mounted && icons.isNotEmpty) {
       setState(() => _iconCache = {..._iconCache, ...Map.fromEntries(icons)});
     }
 
@@ -325,58 +444,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (mounted) setState(() => _appNameCache = {..._appNameCache, ...nameMap});
 
-    if (_useAppColors) _generateAppColors();
+    _generateAppColors();
   }
 
-  Future<void> _generateAppColors() async {
-    final prefs = await SharedPreferences.getInstance();
-    for (final pkg in _iconCache.keys) {
-      if (_appColorCache.containsKey(pkg)) continue;
-      final cached = prefs.getInt('app_color_v1_$pkg');
-      if (cached != null && mounted) {
-        setState(() => _appColorCache[pkg] = Color(cached));
-      }
-    }
-    for (final pkg in _iconCache.keys) {
-      final bytes = _iconCache[pkg];
-      if (bytes == null) continue;
-      try {
-        final palette = await PaletteGenerator.fromImageProvider(
-          MemoryImage(bytes),
-          maximumColorCount: 16,
-        );
-        final color = palette.vibrantColor?.color ??
-            palette.lightVibrantColor?.color ??
-            palette.dominantColor?.color;
-        if (color != null) {
-          final cached = prefs.getInt('app_color_v1_$pkg');
-          if (cached != color.toARGB32()) {
-            await prefs.setInt('app_color_v1_$pkg', color.toARGB32());
-          }
-          if (mounted) setState(() => _appColorCache[pkg] = color);
-        }
-      } catch (_) {}
-    }
+  void _generateAppColors() {
+    if (!colorfulCardsNotifier.value) return;
+    _appInfo.loadAppColors(_iconCache, _appColorCache, (pkg, color) {
+      if (mounted) setState(() => _appColorCache[pkg] = color);
+    });
   }
 
   Future<void> _refreshStatuses() async {
     if (widget.shizukuStatus != ShizukuStatus.ready) return;
-    final updated = await Future.wait(
-      _services.map((s) async {
-        final running = await _manager.isServiceRunning(s);
-        return s.copyWith(
-          wasRunning: running ?? s.wasRunning,
-          lastChecked: DateTime.now(),
-        );
-      }),
-    );
-    if (mounted) setState(() => _services = updated);
-    await _storage.saveServices(updated);
+    final running = Map.fromEntries(await Future.wait([
+      for (final pkg in {for (final s in _services) s.packageName})
+        _manager.runningIn(pkg).then((now) => MapEntry(pkg, now))
+    ]));
+    // Null where Shizuku could not tell.
+    final states = {
+      for (final s in _services)
+        s.fullServiceName: running[s.packageName]?.contains(s.fullServiceName)
+    };
+    final now = DateTime.now();
+    // Only the state, read afresh, or a change made meanwhile would be undone.
+    await _storage.saveServices([
+      for (final s in await _storage.loadServices())
+        states[s.fullServiceName] == null
+            ? s
+            : s.copyWith(
+                wasRunning: states[s.fullServiceName],
+                // A stopped one keeps its time, so its restart is not put off.
+                lastChecked: states[s.fullServiceName] == true
+                    ? now
+                    : s.lastChecked ?? now)
+    ]);
+    if (mounted) await _loadServices();
+  }
+
+  /// A tap in the hand when the last stopped service comes back.
+  void _feelMend() {
+    final count = _services.where(_isStopped).length;
+    if (count == _stoppedCount) return;
+    if (count == 0) Haptics.thud();
+    _stoppedCount = count;
+    widget.onStoppedChange?.call(count);
   }
 
   Future<void> _runMonitorNow() async {
     if (widget.shizukuStatus != ShizukuStatus.ready) {
-      _showShizukuWarning();
+      widget.onShizukuWarning();
       return;
     }
     final enabledCount = _services.where((s) => s.enabled).length;
@@ -564,11 +680,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _addService() async {
+  Future<void> _addService([Rect? origin]) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => ServicePickerScreen(
+      revealRoute<void>(
+        origin,
+        Theme.of(context).colorScheme.primaryContainer,
+        (_) => ServicePickerScreen(
           alreadyMonitored: _services,
           manager: _manager,
           onServiceAdded: _onServicePicked,
@@ -606,6 +724,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _toggleService(MonitoredService service) async {
     final updated = service.copyWith(enabled: !service.enabled);
+    showWatchToast(context,
+        name: service.displayLabel,
+        kind: WatchKind.service,
+        mode: !updated.enabled ? 0 : (updated.notificationsEnabled ? 2 : 1));
     await _storage.updateService(updated);
     await _log(
         updated,
@@ -645,11 +767,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _restartNow(MonitoredService service) async {
     if (widget.shizukuStatus != ShizukuStatus.ready) {
-      _showShizukuWarning();
+      widget.onShizukuWarning();
       return;
     }
-    final key = '${service.packageName}/${service.serviceClass}';
-    setState(() => _restartingServices.add(key));
+    final key = service.fullServiceName;
+    setState(() {
+      _restartingServices.add(key);
+      _progress[service.packageName] = (done: 0, failed: 0, total: 1);
+      _restartingApp = service.packageName;
+    });
 
     await _log(
       service,
@@ -663,7 +789,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     bool? nowRunning;
     MonitoredService updated;
     if (ok) {
-      final viaAppLaunch = detail == 'restart method: app launch';
+      final viaAppLaunch = detail == ServiceManager.viaAppLaunch;
       if (viaAppLaunch) {
         // JobIntentService runs via job scheduler — won't appear in dumpsys immediately.
         // Treat app launch success as service restart success.
@@ -685,14 +811,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           AuditTrigger.manual,
           notes: detail);
     } else {
-      nowRunning = false;
-      updated = service.copyWith(wasRunning: false);
+      nowRunning = await _manager.isServiceRunning(service);
+      updated = service.copyWith(wasRunning: nowRunning ?? false);
       await _log(service, AuditEventType.restartFailed, AuditTrigger.manual,
           notes: detail);
     }
 
     await _storage.updateService(updated);
-    setState(() => _restartingServices.remove(key));
+    if (!mounted) return;
+    setState(() {
+      _restartingServices.remove(key);
+      _progress.remove(service.packageName);
+      _restartingApp = null;
+    });
     await _loadServices();
 
     if (mounted) {
@@ -701,8 +832,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         content: Text(success
             ? context.l10n
                 .serviceRestartedSuccessfully((service.displayLabel).toString())
-            : context.l10n.failedToRestart((service.displayLabel).toString())),
-        backgroundColor: success ? Colors.green : Colors.red,
+            : detail == ServiceManager.onlyOwnApp
+                ? context.l10n.unstartableToast(service.displayLabel)
+                : context.l10n
+                    .failedToRestart((service.displayLabel).toString())),
+        backgroundColor: success
+            ? Colors.green
+            : detail == ServiceManager.onlyOwnApp
+                ? null
+                : Colors.red,
       ));
     }
   }
@@ -732,6 +870,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
+    if (service.unstartable) {
+      await _storage.updateService(
+          service.copyWith(wasRunning: false, lastChecked: DateTime.now()));
+      await _loadServices();
+      return;
+    }
+
     await _log(
       service,
       AuditEventType.detectedStopped,
@@ -751,8 +896,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!ok) {
       await _log(service, AuditEventType.restartFailed, AuditTrigger.automatic,
           notes: detail);
-      // The background service takes over, so skip the quick retry and the error.
-      final queued = detail == ServiceManager.relaunchQueued;
+      // The background service takes over, or nobody can, so skip the quick
+      // retry and the error.
+      final queued = detail == ServiceManager.relaunchQueued ||
+          detail == ServiceManager.onlyOwnApp;
       await _storage.updateService(service.copyWith(
         wasRunning: false,
         lastChecked: queued ? DateTime.now() : _retryTime(service),
@@ -773,7 +920,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    final viaAppLaunch = detail == 'restart method: app launch';
+    final viaAppLaunch = detail == ServiceManager.viaAppLaunch;
     bool? nowRunning;
     if (viaAppLaunch) {
       nowRunning =
@@ -817,15 +964,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _restartAll(List<MonitoredService> services) async {
     if (widget.shizukuStatus != ShizukuStatus.ready) {
-      _showShizukuWarning();
+      widget.onShizukuWarning();
       return;
     }
-    final enabled = services.where((s) => s.enabled).toList();
-    if (enabled.isEmpty) return;
+    final enabled = services
+        .where((s) => s.enabled && s.state != ServiceState.unstartable)
+        .toList();
+    if (enabled.isEmpty) {
+      if (services.any((s) => s.enabled)) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(context.l10n.unstartableToast(
+                services.first.appName ?? services.first.displayLabel))));
+      }
+      return;
+    }
 
     setState(() {
       for (final s in enabled) {
-        _restartingServices.add('${s.packageName}/${s.serviceClass}');
+        _restartingServices.add(s.fullServiceName);
+        final before = _progress[s.packageName]?.total ?? 0;
+        _progress[s.packageName] = (done: 0, failed: 0, total: before + 1);
       }
     });
 
@@ -833,6 +991,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     int failCount = 0;
 
     for (final s in enabled) {
+      if (mounted) setState(() => _restartingApp = s.packageName);
+      final successBefore = successCount;
+      var runsNow = true;
       await _log(
         s,
         AuditEventType.restartAttempted,
@@ -844,7 +1005,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       if (ok) {
         bool? nowRunning;
-        if (detail == 'restart method: app launch') {
+        if (detail == ServiceManager.viaAppLaunch) {
           nowRunning = true; // JobIntentService; treat launch as success
         } else {
           await Future.delayed(const Duration(seconds: 2));
@@ -861,6 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ));
         } else {
           failCount++;
+          runsNow = false;
           await _log(s, AuditEventType.restartFailed, AuditTrigger.manual,
               notes: detail);
           await _storage.updateService(s.copyWith(wasRunning: nowRunning));
@@ -869,13 +1031,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         failCount++;
         await _log(s, AuditEventType.restartFailed, AuditTrigger.manual,
             notes: detail);
-        await _storage.updateService(s.copyWith(wasRunning: false));
+        runsNow = await _manager.isServiceRunning(s) ?? false;
+        await _storage.updateService(s.copyWith(wasRunning: runsNow));
       }
 
-      setState(() =>
-          _restartingServices.remove('${s.packageName}/${s.serviceClass}'));
+      if (!mounted) continue; // The rest still get restarted.
+      setState(() {
+        _restartingServices.remove(s.fullServiceName);
+        final p = _progress[s.packageName]!;
+        final ok = successCount > successBefore;
+        _progress[s.packageName] = (
+          done: p.done + (ok ? 1 : 0),
+          failed: p.failed + (ok ? 0 : 1),
+          total: p.total
+        );
+        // Shown at once, row by row, instead of all together at the end.
+        _services = [
+          for (final x in _services)
+            x.packageName == s.packageName && x.serviceClass == s.serviceClass
+                ? x.copyWith(wasRunning: runsNow, lastChecked: DateTime.now())
+                : x
+        ];
+      });
     }
 
+    // Long enough to read the last count on the card.
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    setState(() {
+      _restartingApp = null;
+      for (final s in enabled) {
+        _progress.remove(s.packageName);
+      }
+    });
     await _loadServices();
     if (mounted) {
       final String msg;
@@ -897,20 +1085,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  String _serviceKey(MonitoredService s) =>
-      '${s.packageName}/${s.serviceClass}';
   bool _isServiceSelected(MonitoredService s) =>
-      _selectedServices.contains(_serviceKey(s));
+      _selectedServices.contains(s.fullServiceName);
   bool _isAppSelected(List<MonitoredService> services) =>
       services.isNotEmpty && services.every(_isServiceSelected);
   bool _isAppPartiallySelected(List<MonitoredService> services) =>
       !_isAppSelected(services) && services.any(_isServiceSelected);
   List<MonitoredService> get _selectedServiceList => _services
-      .where((s) => _selectedServices.contains(_serviceKey(s)))
+      .where((s) => _selectedServices.contains(s.fullServiceName))
       .toList();
 
   void _toggleServiceSelection(MonitoredService s) {
-    final key = _serviceKey(s);
+    final key = s.fullServiceName;
     setState(() {
       if (_selectedServices.contains(key)) {
         _selectedServices.remove(key);
@@ -925,7 +1111,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final allSelected = _isAppSelected(services);
     setState(() {
       for (final s in services) {
-        final key = _serviceKey(s);
+        final key = s.fullServiceName;
         if (allSelected) {
           _selectedServices.remove(key);
         } else {
@@ -944,7 +1130,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _selectAll() {
     setState(() {
       for (final s in _services) {
-        _selectedServices.add(_serviceKey(s));
+        _selectedServices.add(s.fullServiceName);
       }
     });
     _notifySelection();
@@ -952,7 +1138,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _invertSelection() {
     setState(() {
-      final allKeys = _services.map(_serviceKey).toSet();
+      final allKeys = _services.map((s) => s.fullServiceName).toSet();
       final inverted = allKeys.difference(_selectedServices);
       _selectedServices
         ..clear()
@@ -1108,88 +1294,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadServices();
   }
 
-  Future<void> _reportServiceIssue(
-      MonitoredService service, String appName) async {
-    if (!mounted) return;
-    final diag = DiagnosticsService(_shizuku, _db);
-    var loadingOpen = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text(context.l10n.gatheringDiagnosticsEllipsis),
-        ]),
-      ),
-    );
-    try {
-      final body = await diag.buildServiceReport(service, appName);
-      if (!mounted) return;
-      if (loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        loadingOpen = false;
-      }
-      final title =
-          'Service not kept alive: ${service.displayLabel} (${service.packageName})';
-      await DiagnosticsService.openGitHubIssue(context,
-          title: title, body: body);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
-        );
-      }
-    } finally {
-      if (mounted && loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    }
-  }
+  Future<void> _reportServiceIssue(MonitoredService service, String appName) =>
+      reportIssue(
+        context,
+        loading: context.l10n.gatheringDiagnosticsEllipsis,
+        title:
+            'Service not kept alive: ${service.displayLabel} (${service.packageName})',
+        body: (diag) => diag.buildServiceReport(service, appName),
+      );
 
   Future<void> _reportAppIssue(
-      String pkg, String appName, List<MonitoredService> services) async {
-    if (!mounted) return;
-    final diag = DiagnosticsService(_shizuku, _db);
-    var loadingOpen = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text(context.l10n.gatheringDiagnosticsEllipsis),
-        ]),
-      ),
-    );
-    try {
-      final body = await diag.buildAppReport(pkg, appName, services);
-      if (!mounted) return;
-      if (loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        loadingOpen = false;
-      }
-      final title = 'Services not kept alive: $appName ($pkg)';
-      await DiagnosticsService.openGitHubIssue(context,
-          title: title, body: body);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
-        );
-      }
-    } finally {
-      if (mounted && loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    }
-  }
+          String pkg, String appName, List<MonitoredService> services) =>
+      reportIssue(
+        context,
+        loading: context.l10n.gatheringDiagnosticsEllipsis,
+        title: 'Services not kept alive: $appName ($pkg)',
+        body: (diag) => diag.buildAppReport(pkg, appName, services),
+      );
 
   void _viewAppHistory(String packageName, String appName) {
     Navigator.push(
@@ -1216,14 +1337,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       AuditTrigger.manual,
     );
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(nowEnabled
-            ? context.l10n
-                .notificationsEnabledFor((service.displayLabel).toString())
-            : context.l10n
-                .notificationsDisabledFor((service.displayLabel).toString())),
-        duration: const Duration(seconds: 2),
-      ));
+      showWatchToast(context,
+          name: service.displayLabel,
+          kind: WatchKind.service,
+          mode: nowEnabled ? 2 : 1);
     }
   }
 
@@ -1257,12 +1374,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadServices();
     if (!mounted) return;
     final appName = _appNameCache[pkg] ?? pkg.split('.').last;
-    final label = state == 0
-        ? context.l10n.disabled
-        : state == 1
-            ? context.l10n.monitor
-            : context.l10n.notify;
-    final message = '$appName: $label';
+    final message = watchToast(context.l10n,
+        name: appName, kind: WatchKind.service, mode: state);
 
     Future<void> undoFn() async {
       for (final s in previous) {
@@ -1278,30 +1391,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ..hideCurrentSnackBar()
       ..showSnackBar(buildUndoSnackBar(
           context: context, message: message, onUndo: undoFn));
-  }
-
-  void _showShizukuWarning() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.shizukuRequired),
-        content: Text(
-          context.l10n.shizukuSetupInstructions,
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(context.l10n.ok)),
-          FilledButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await widget.onRequestShizukuPermission();
-            },
-            child: Text(context.l10n.grantPermission),
-          ),
-        ],
-      ),
-    );
   }
 
   List<(String pkg, String appName, List<MonitoredService> services)>
@@ -1322,129 +1411,315 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_services.isEmpty) return _buildEmptyState();
-    return RefreshIndicator(
-      onRefresh: _refreshStatuses,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          for (final (pkg, appName, services) in _groupedServices())
-            _buildAppGroupCard(context, pkg, appName, services),
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
-        ],
+    final top = MediaQuery.paddingOf(context).top;
+    final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final diameter =
+        WatchHeader.diameterFor(MediaQuery.sizeOf(context), textScale);
+    final expanded = WatchHeader.expandedHeight(top, diameter, textScale);
+    final collapsed = WatchHeader.collapsedHeight(top);
+    final open = {
+      for (final e in _expandedGroups.entries)
+        if (e.value) e.key
+    };
+
+    Widget header(double t) => WatchHeader(
+          t: t,
+          top: top,
+          diameter: diameter,
+          services: _services,
+          restarts: _restarts,
+          appColors: colorfulCardsNotifier.value ? _appColorCache : null,
+          now: _now,
+          shizuku: widget.shizukuStatus,
+          shizukuSince: widget.shizukuSince,
+          appName: (pkg) => _appNameCache[pkg] ?? pkg.split('.').last,
+          busy: _busy || _restartingServices.isNotEmpty,
+          loading: _loading,
+          onRestart: (stopped) => _whileBusy(() => _restartAll(stopped)),
+          onFixShizuku: widget.onShizukuWarning,
+          onAdd: () => _addService(),
+          revoked: widget.revoked,
+          gaps: _gaps,
+          restarting: _progress.isEmpty
+              ? null
+              : (
+                  _progress.values.fold(0, (n, p) => n + p.done),
+                  _progress.values.fold(0, (n, p) => n + p.total)
+                ),
+          onShowRevoked: widget.onShowRevoked,
+          onShowFailed: (pkg) =>
+              _viewAppHistory(pkg, _appNameCache[pkg] ?? pkg.split('.').last),
+          scrub: _scrub,
+          onScrub: (slot) => setState(() => _scrub = slot),
+          highlightApps: open.isEmpty ? null : open,
+          leading: _pulling
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: ExpressiveLoader(),
+                )
+              : null,
+          actions: [
+            IconButton.filledTonal(
+              style: Surfaces.of(context)
+                  .iconButton(Theme.of(context).colorScheme),
+              tooltip: context.l10n.watchCheckNow,
+              onPressed: _busy ? null : _checkNow,
+              icon: _busy
+                  ? const ExpressiveLoader(size: 18)
+                  : const Icon(Icons.refresh),
+            ),
+            widget.overflow,
+          ],
+        );
+
+    final list = [
+      for (final notice in widget.notices) SliverToBoxAdapter(child: notice),
+      if (!_loading) ..._sections(context),
+      SliverToBoxAdapter(
+        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
       ),
+    ];
+    const physics = AlwaysScrollableScrollPhysics();
+
+    return RefreshIndicator.noSpinner(
+      onRefresh: () => _whileBusy(_refreshStatuses),
+      onStatusChange: (status) {
+        final pulling = status == RefreshIndicatorStatus.armed ||
+            status == RefreshIndicatorStatus.snap ||
+            status == RefreshIndicatorStatus.refresh;
+        if (pulling == _pulling) return;
+        if (status == RefreshIndicatorStatus.armed) {
+          Haptics.tick();
+        }
+        setState(() => _pulling = pulling);
+      },
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth >= 720) {
+          // Wide screens: the watch stays put, the apps scroll beside it.
+          return Row(
+            children: [
+              SizedBox(
+                width: 340,
+                child: SingleChildScrollView(
+                  child: SizedBox(height: expanded, child: header(0)),
+                ),
+              ),
+              Expanded(
+                child: CustomScrollView(
+                  physics: physics,
+                  slivers: [
+                    SliverToBoxAdapter(child: SizedBox(height: top)),
+                    ...list,
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        return NotificationListener<ScrollEndNotification>(
+          onNotification: (n) => _settleHeader(n, expanded - collapsed),
+          child: CustomScrollView(
+            controller: _scroll,
+            physics: physics,
+            slivers: [
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: WatchHeaderDelegate(
+                  expanded: expanded,
+                  collapsed: collapsed,
+                  builder: header,
+                ),
+              ),
+              ...list,
+              // A short list still scrolls far enough to unroll the dial all
+              // the way, so it never rests half open.
+              if (_services.isNotEmpty)
+                SliverLayoutBuilder(
+                  builder: (context, sliver) => SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: math.max(
+                          0,
+                          sliver.viewportMainAxisExtent +
+                              expanded -
+                              collapsed -
+                              sliver.precedingScrollExtent),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }),
     );
+  }
+
+  /// The header rests as a ring or as a timeline, never halfway.
+  bool _settleHeader(ScrollEndNotification n, double range) {
+    if (n.depth != 0) return false;
+    final offset = n.metrics.pixels;
+    if (offset <= 0 || offset >= range) return false;
+    final target =
+        offset < range / 2 ? 0.0 : math.min(range, n.metrics.maxScrollExtent);
+    if ((target - offset).abs() < 1) return false;
+    Future.microtask(() {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(target,
+          duration: const Duration(milliseconds: 300),
+          curve: settleCurve);
+    });
+    return false;
+  }
+
+  /// Stopped apps first, so a problem is never off screen.
+  List<Widget> _sections(BuildContext context) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    final groups = _groupedServices();
+    final ready = widget.shizukuStatus == ShizukuStatus.ready;
+    final stopped = [
+      for (final g in groups)
+        if (ready && (g.$3.any(_isStopped) || _progress.containsKey(g.$1))) g
+    ];
+    final running = [
+      for (final g in groups)
+        if (!stopped.contains(g) && g.$3.any((s) => s.enabled)) g
+    ];
+    // Their services can't be started, and none runs by itself right now.
+    final unstartable = [
+      for (final g in running)
+        if (_onlyUnstartable(g.$3)) g
+    ];
+    running.removeWhere(unstartable.contains);
+    final off = [
+      for (final g in groups)
+        if (!g.$3.any((s) => s.enabled)) g
+    ];
+    final parts = [
+      if (ready) ...[
+        ('stopped', l10n.sectionStopped, stopped, cs.error),
+        ('running', l10n.sectionRunning, running, cs.primary),
+        ('unstartable', l10n.unstartable, unstartable, cs.onSurfaceVariant),
+        ('off', l10n.sectionOff, off, cs.onSurfaceVariant),
+      ] else
+        ('all', '', groups, cs.primary),
+    ].where((p) => p.$3.isNotEmpty).toList();
+    // One kind needs no heading.
+    final labelled = parts.length > 1;
+
+    return [
+      for (final (key, label, apps, color) in parts)
+        ...foldingSection(
+          context,
+          id: key,
+          label: label,
+          count: apps.length,
+          color: color,
+          labelled: labelled,
+          folded: _folded.contains(key),
+          onToggle: () => setState(() {
+            if (!_folded.remove(key)) _folded.add(key);
+          }),
+          builder: (_) => _buildAppGroups(apps),
+        ),
+    ];
   }
 
   Widget _buildAppGroupCard(
     BuildContext context,
     String pkg,
     String appName,
-    List<MonitoredService> services,
-  ) {
-    final appColor = _useAppColors ? _appColorCache[pkg] : null;
+    List<MonitoredService> services, {
+    required bool first,
+    required bool last,
+  }) {
+    final vivid = colorfulCardsNotifier.value ? _appColorCache[pkg] : null;
+    final appColor = Surfaces.of(context).appColor(Theme.of(context), vivid);
     final isMissingAfterRestore = _restoredMissingPackages.contains(pkg);
-    final anyIssue = services.any((s) => s.state == ServiceState.crashed);
+    final stopped =
+        services.where((s) => s.state == ServiceState.crashed).length;
+    final anyIssue = stopped > 0;
     final anyEnabled = services.any((s) => s.enabled);
-    final enabledSvcs = services.where((s) => s.enabled);
+    final watched = services.where((s) => s.enabled);
     final allEnabledNotifOff =
-        anyEnabled && enabledSvcs.every((s) => !s.notificationsEnabled);
+        anyEnabled && watched.every((s) => !s.notificationsEnabled);
     final groupState = !anyEnabled
         ? 0
         : allEnabledNotifOff
             ? 1
             : 2;
-    final appRestartEnabled = services.every((s) => s.appRestartEnabled);
+    final l10n = context.l10n;
+    final restarts = _restarts
+        .where((e) =>
+            e.packageName == pkg &&
+            e.eventType == AuditEventType.restartSuccess)
+        .length;
+    final unstartable =
+        watched.where((s) => s.state == ServiceState.unstartable).length;
+    final status = !anyEnabled
+        ? l10n.cardOff
+        : widget.shizukuStatus != ShizukuStatus.ready
+            ? l10n.cardNotWatched
+            : anyIssue
+                ? l10n.cardStopped(watched.length, stopped)
+                : watched.every((s) => s.state == ServiceState.unknown)
+                    ? l10n.watchChecking
+                    : [
+                        if (watched.length > unstartable)
+                          l10n.cardRunning(watched.length - unstartable),
+                        if (unstartable > 0)
+                          l10n.cardUnstartable(unstartable)
+                        else if (restarts > 0)
+                          l10n.cardRestarts(restarts),
+                      ].join(' · ');
 
-    final Color? headerFg = appColor == null
-        ? null
-        : (ThemeData.estimateBrightnessForColor(appColor) == Brightness.dark
-            ? Colors.white
-            : Colors.black87);
-
-    final menuItems = <PopupMenuEntry<String>>[
-      PopupMenuItem(
-        value: 'app_settings',
-        child: Row(children: [
-          Icon(Icons.tune_outlined, size: 16),
-          SizedBox(width: 8),
-          Text(context.l10n.appSettings),
-        ]),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'add_services',
-        child: Row(children: [
-          Icon(Icons.add, size: 16),
-          SizedBox(width: 8),
-          Text(context.l10n.addServices),
-        ]),
-      ),
-      PopupMenuItem(
-        value: 'restart_all',
-        child: Row(children: [
-          Icon(Icons.restart_alt_outlined, size: 16),
-          SizedBox(width: 8),
-          Text(context.l10n.restartAll),
-        ]),
-      ),
-      PopupMenuItem(
-        value: 'view_history',
-        child: Row(children: [
-          Icon(Icons.history_outlined, size: 16),
-          SizedBox(width: 8),
-          Text(context.l10n.viewHistory),
-        ]),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'report_issue',
-        child: Row(children: [
-          Icon(Icons.bug_report_outlined, size: 16),
-          SizedBox(width: 8),
-          Text(context.l10n.reportIssue),
-        ]),
-      ),
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'remove_app',
-        child: Row(children: [
-          Icon(Icons.delete_outline, size: 16, color: Colors.red),
-          SizedBox(width: 8),
-          Text(context.l10n.removeApp, style: TextStyle(color: Colors.red)),
-        ]),
-      ),
-    ];
+    final progress = _progress[pkg];
+    final at = _scrub;
+    final scrubbed = at != null &&
+        clockSlots(_restarts, _now)[at].any((e) => e.packageName == pkg);
 
     return AppGroupCard(
       key: ValueKey(pkg),
+      statusColor: !anyEnabled ||
+              widget.shizukuStatus != ShizukuStatus.ready ||
+              _onlyUnstartable(services)
+          ? Theme.of(context).colorScheme.outlineVariant
+          : anyIssue
+              ? Theme.of(context).colorScheme.error
+              : Theme.of(context).colorScheme.primary,
       expanded: _expandedGroups[pkg] ?? false,
       onToggleExpanded: () => setState(
           () => _expandedGroups[pkg] = !(_expandedGroups[pkg] ?? false)),
       packageName: pkg,
       appName: appName,
-      icon: _AppIconWithRings(
-        iconBytes: _iconCache[pkg],
-        packageName: pkg,
-        appColor: appColor,
-        headerFg: headerFg,
-        services: services,
-        globalIntervalMinutes: _defaultIntervalMinutes,
-        globalIntervalEnabled: _globalIntervalEnabled,
-        now: _now,
-      ),
+      iconBytes: _iconCache[pkg],
+      highlighted: scrubbed,
+      progress: progress == null || _restartingApp != pkg
+          ? null
+          : (progress.done + progress.failed) / progress.total,
+      first: first,
+      last: last,
       appColor: appColor,
-      subtitle: context.l10n.appMonitoringSummary(
-          services.length,
-          appRestartEnabled
-              ? context.l10n.appRestartOn
-              : context.l10n.appRestartOff),
+      subtitle: progress == null
+          ? status
+          : [
+              l10n.cardRestarting(progress.done, progress.total),
+              if (progress.failed > 0) l10n.watchFailed(progress.failed),
+            ].join(' · '),
       groupState: groupState,
       hasIssue: anyIssue,
+      dimToggle: widget.shizukuStatus != ShizukuStatus.ready,
       onGroupStateChanged: (state) => _setGroupState(pkg, services, state),
-      menuItems: menuItems,
-      onMenuSelected: (v) {
+      actions: [
+        SheetAction('restart_all', Icons.restart_alt, l10n.restartAll),
+        SheetAction('view_history', Icons.history, l10n.history),
+        SheetAction('add_services', Icons.add, l10n.addServices),
+        SheetAction('app_settings', Icons.tune_outlined, l10n.appSettings),
+        SheetAction(
+            'report_issue', Icons.bug_report_outlined, l10n.reportIssue),
+        SheetAction('remove_app', Icons.delete_outline, l10n.removeApp,
+            danger: true),
+      ],
+      onAction: (v) {
         if (v == 'app_settings') _openAppSettings(pkg, appName, services);
         if (v == 'add_services') _addServiceForApp(pkg);
         if (v == 'restart_all') _restartAll(services);
@@ -1458,59 +1733,118 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       isPartiallySelected: _isAppPartiallySelected(services),
       isRestoredMissing: isMissingAfterRestore,
       children: [
-        _buildAppModeLegend(context, groupState),
-        for (final s in services) _buildServiceRow(context, pkg, s, appColor),
+        _buildServiceGroup(context, pkg, services, appColor, vivid),
       ],
     );
   }
 
-  Widget _buildAppModeLegend(BuildContext context, int groupState) {
-    final cs = Theme.of(context).colorScheme;
+  /// The user's choice for one side of an app's card, or null for no swipe.
+  (IconData, String)? _swipeLook(SwipeChoice choice) {
+    final l10n = context.l10n;
+    return switch (choice) {
+      // Restarting needs Shizuku.
+      SwipeChoice.restart => widget.shizukuStatus == ShizukuStatus.ready
+          ? (Icons.restart_alt, l10n.restartAll)
+          : null,
+      SwipeChoice.history => (Icons.history, l10n.history),
+      SwipeChoice.settings => (Icons.tune_outlined, l10n.appSettings),
+      SwipeChoice.off => (Icons.block_outlined, l10n.swipeOff),
+      SwipeChoice.remove => (Icons.delete_outline, l10n.removeApp),
+      SwipeChoice.none => null,
+    };
+  }
 
-    Widget item(int value, String label, Color activeBg, Color activeFg) {
-      final selected = groupState == value;
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: selected ? activeBg : cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? activeBg : cs.outlineVariant,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: selected ? activeFg : cs.onSurfaceVariant,
-          ),
-        ),
-      );
+  Future<void> _swiped(SwipeChoice choice, String pkg, String appName,
+      List<MonitoredService> services) async {
+    switch (choice) {
+      case SwipeChoice.restart:
+        _restartAll(services);
+      case SwipeChoice.history:
+        _viewAppHistory(pkg, appName);
+      case SwipeChoice.settings:
+        _openAppSettings(pkg, appName, services);
+      case SwipeChoice.off:
+        await _setGroupState(
+            pkg, services, services.any((s) => s.enabled) ? 0 : 2);
+      case SwipeChoice.remove:
+        await _removeApp(pkg, appName, services);
+      case SwipeChoice.none:
     }
+  }
 
+  Widget _buildAppGroups(
+      List<(String, String, List<MonitoredService>)> groups) {
+    final look = lookNotifier.value;
+    bool open(int i) =>
+        i >= 0 && i < groups.length && (_expandedGroups[groups[i].$1] ?? false);
+    return M3EDismissibleCardColumn(
+      itemCount: groups.length,
+      itemBuilder: (context, i) {
+        final (pkg, appName, services) = groups[i];
+        return _buildAppGroupCard(context, pkg, appName, services,
+            first: i == 0 || open(i) || open(i - 1),
+            last: i == groups.length - 1 || open(i) || open(i + 1));
+      },
+      // An open card has its own swipeable rows.
+      canSwipe: (i) =>
+          !_isInSelectionMode && !(_expandedGroups[groups[i].$1] ?? false),
+      isOpen: open,
+      style: swipeStyle(
+        context,
+        color: Surfaces.of(context).cardFill(Theme.of(context).colorScheme),
+        right: _swipeLook(look.swipeRight),
+        left: _swipeLook(look.swipeLeft),
+        // Red is for taking something away.
+        leftFill: look.swipeLeft == SwipeChoice.remove
+            ? null
+            : Theme.of(context).colorScheme.tertiaryContainer,
+        leftInk: look.swipeLeft == SwipeChoice.remove
+            ? null
+            : Theme.of(context).colorScheme.onTertiaryContainer,
+      ),
+      // Never true: the list reload is what takes a removed card away.
+      onDismiss: (i, direction) async {
+        final (pkg, appName, services) = groups[i];
+        await _swiped(
+            direction == DismissDirection.startToEnd
+                ? look.swipeRight
+                : look.swipeLeft,
+            pkg,
+            appName,
+            services);
+        return false;
+      },
+    );
+  }
+
+  Widget _buildServiceGroup(BuildContext context, String pkg,
+      List<MonitoredService> services, Color? appColor, Color? vivid) {
+    final row = AppGroupCard.rowColor(Theme.of(context), appColor);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-      child: Row(
-        children: [
-          item(
-              0, context.l10n.disabled, cs.errorContainer, cs.onErrorContainer),
-          const SizedBox(width: 6),
-          item(1, context.l10n.monitor, cs.tertiaryContainer,
-              cs.onTertiaryContainer),
-          const SizedBox(width: 6),
-          item(2, context.l10n.notify, cs.primaryContainer,
-              cs.onPrimaryContainer),
-          const Spacer(),
-          Text(
-            context.l10n.mode,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: cs.onSurfaceVariant,
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: M3EDismissibleCardColumn(
+        itemCount: services.length,
+        itemBuilder: (context, i) =>
+            _buildServiceRow(context, pkg, services[i], vivid),
+        canSwipe: (_) => !_isInSelectionMode,
+        style: swipeStyle(
+          context,
+          color: row,
+          outer: 16,
+          rows: true,
+          right: widget.shizukuStatus == ShizukuStatus.ready
+              ? (Icons.restart_alt, context.l10n.restartNow)
+              : null,
+          left: (Icons.delete_outline, context.l10n.remove),
+        ),
+        onDismiss: (i, direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            _restartNow(services[i]);
+          } else {
+            await _removeService(services[i]);
+          }
+          return false;
+        },
       ),
     );
   }
@@ -1521,244 +1855,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     MonitoredService s,
     Color? appColor,
   ) {
-    final theme = Theme.of(context);
-    return GestureDetector(
-      onLongPress: _isInSelectionMode ? null : () => _toggleServiceSelection(s),
-      onTap: _isInSelectionMode ? () => _toggleServiceSelection(s) : null,
-      child: Stack(
-        children: [
-          if (_isServiceSelected(s))
-            Positioned.fill(
-              child: ColoredBox(
-                color: appColor != null
-                    ? appColor.withValues(alpha: 0.25)
-                    : theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
-              ),
-            ),
-          Row(
-            children: [
-              if (_isInSelectionMode)
-                Padding(
-                  padding: const EdgeInsets.only(left: 12),
-                  child: Icon(
-                    _isServiceSelected(s)
-                        ? Icons.check_box
-                        : Icons.check_box_outline_blank,
-                    size: 20,
-                    color: _isServiceSelected(s)
-                        ? (appColor ?? theme.colorScheme.primary)
-                        : theme.colorScheme.onSurfaceVariant
-                            .withValues(alpha: 0.5),
-                  ),
-                ),
-              Expanded(
-                child: ServiceTile(
-                  service: s,
-                  now: _now,
-                  showLeading: false,
-                  accentColor: appColor,
-                  globalIntervalEnabled: _globalIntervalEnabled,
-                  effectiveIntervalMinutes: _effectiveInterval(s),
-                  isRestarting: _restartingServices
-                      .contains('${s.packageName}/${s.serviceClass}'),
-                  onToggle: _isInSelectionMode ? null : () => _toggleService(s),
-                  onConfigure:
-                      _isInSelectionMode ? null : () => _configureService(s),
-                  onRemove: _isInSelectionMode ? null : () => _removeService(s),
-                  onRestartNow:
-                      _isInSelectionMode ? null : () => _restartNow(s),
-                  onCheckDue: null,
-                  onToggleNotifications: _isInSelectionMode
-                      ? null
-                      : () => _toggleServiceNotification(s),
-                  onViewHistory: _isInSelectionMode
-                      ? null
-                      : () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ServiceAuditScreen(service: s),
-                            ),
-                          ),
-                  onReportIssue: _isInSelectionMode
-                      ? null
-                      : () => _reportServiceIssue(
-                            s,
-                            _appNameCache[pkg] ?? pkg.split('.').last,
-                          ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.settings_suggest,
-                size: 72, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(context.l10n.noServicesMonitored,
-                style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.noMonitoredServicesHint,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AppIconWithRings extends StatefulWidget {
-  final Uint8List? iconBytes;
-  final String packageName;
-  final Color? appColor;
-  final Color? headerFg;
-  final List<MonitoredService> services;
-  final int globalIntervalMinutes;
-  final bool globalIntervalEnabled;
-  final DateTime now;
-
-  const _AppIconWithRings({
-    required this.packageName,
-    this.iconBytes,
-    this.appColor,
-    this.headerFg,
-    required this.services,
-    required this.globalIntervalMinutes,
-    required this.globalIntervalEnabled,
-    required this.now,
-  });
-
-  @override
-  State<_AppIconWithRings> createState() => _AppIconWithRingsState();
-}
-
-class _AppIconWithRingsState extends State<_AppIconWithRings> {
-  int _effectiveInterval(MonitoredService s) =>
-      s.customIntervalMinutes ?? widget.globalIntervalMinutes;
-
-  double _progressForInterval(int intervalMinutes) {
-    final relevant = widget.services.where((s) =>
-        s.enabled &&
-        s.lastChecked != null &&
-        _effectiveInterval(s) == intervalMinutes);
-    if (relevant.isEmpty) return 1.0;
-    double minProgress = 1.0;
-    for (final s in relevant) {
-      final elapsed = widget.now.difference(s.lastChecked!).inSeconds;
-      final total = intervalMinutes * 60;
-      final p = total <= 0 ? 0.0 : ((total - elapsed) / total).clamp(0.0, 1.0);
-      if (p < minProgress) minProgress = p;
-    }
-    return minProgress;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isColorful = widget.appColor != null;
-
-    final Widget avatar = widget.iconBytes != null
-        ? CircleAvatar(
-            radius: 20,
-            backgroundImage: MemoryImage(widget.iconBytes!),
-            backgroundColor: Colors.transparent,
-          )
-        : CircleAvatar(
-            radius: 20,
-            backgroundColor:
-                widget.appColor ?? theme.colorScheme.primaryContainer,
-            child: Text(
-              widget.packageName.isNotEmpty
-                  ? widget.packageName.split('.').last[0].toUpperCase()
-                  : '?',
-              style: TextStyle(
-                  color:
-                      widget.headerFg ?? theme.colorScheme.onPrimaryContainer),
-            ),
-          );
-
-    if (!widget.globalIntervalEnabled) return avatar;
-
-    final hasEnabled = widget.services.any((s) => s.enabled);
-    final tracked = widget.services
-        .where((s) => s.enabled && s.lastChecked != null)
-        .toList();
-    final uniqueIntervals = tracked.map(_effectiveInterval).toSet().toList()
-      ..sort();
-
-    if (uniqueIntervals.isEmpty) {
-      if (!hasEnabled) return avatar;
-      return SizedBox(
-        width: 44,
-        height: 44,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: 43,
-              height: 43,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                strokeCap: StrokeCap.round,
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  theme.colorScheme.tertiary.withValues(alpha: 0.75),
-                ),
-              ),
-            ),
-            avatar,
-          ],
-        ),
-      );
-    }
-
-    final opacity = 1.0 / uniqueIntervals.length;
-
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          ...uniqueIntervals.map((interval) {
-            final progress = _progressForInterval(interval);
-            final Color ringColor;
-            if (isColorful) {
-              ringColor =
-                  (widget.headerFg ?? Colors.white).withValues(alpha: opacity);
-            } else {
-              final base =
-                  progress < 0.15 ? Colors.orange : theme.colorScheme.primary;
-              ringColor = base.withValues(alpha: opacity.clamp(0.4, 1.0));
-            }
-            return SizedBox(
-              width: 43,
-              height: 43,
-              child: CircularProgressIndicator(
-                value: progress,
-                strokeWidth: 3.5,
-                strokeCap: StrokeCap.round,
-                backgroundColor: ringColor.withValues(alpha: 0.18),
-                valueColor: AlwaysStoppedAnimation<Color>(ringColor),
-              ),
+    // Many services carry their app's name, which would make every row the same.
+    final shared = _services
+            .where(
+                (x) => x.packageName == pkg && x.displayLabel == s.displayLabel)
+            .length >
+        1;
+    return ServiceTile(
+      service: s,
+      title: shared ? s.serviceClass.split('.').last : s.displayLabel,
+      now: _now,
+      accentColor: appColor,
+      checksOn: _globalIntervalEnabled,
+      intervalMinutes: _effectiveInterval(s),
+      isRestarting: _restartingServices.contains(s.fullServiceName),
+      selected: _isInSelectionMode ? _isServiceSelected(s) : null,
+      onSelect: () => _toggleServiceSelection(s),
+      onToggle: () => _toggleService(s),
+      onAction: (action) {
+        switch (action) {
+          case 'configure':
+            _configureService(s);
+          case 'restart':
+            _restartNow(s);
+          case 'history':
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ServiceAuditScreen(service: s)),
             );
-          }),
-          avatar,
-        ],
-      ),
+          case 'alerts':
+            _toggleServiceNotification(s);
+          case 'report':
+            _reportServiceIssue(s, _appNameCache[pkg] ?? pkg.split('.').last);
+          case 'remove':
+            _removeService(s);
+        }
+      },
     );
   }
+
+  bool _onlyUnstartable(List<MonitoredService> services) => services
+      .where((s) => s.enabled)
+      .every((s) => s.state == ServiceState.unstartable);
+
+  bool _isStopped(MonitoredService s) =>
+      s.enabled && s.state == ServiceState.crashed;
 }

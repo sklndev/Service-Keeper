@@ -24,7 +24,6 @@ import android.media.AudioManager
  */
 object DeviceIdleChecker {
 
-    private const val PREFS_NAME = "FlutterSharedPreferences"
 
     fun getConfiguredMode(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

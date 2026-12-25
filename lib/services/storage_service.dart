@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/keeper_gap.dart';
 import '../models/monitored_service.dart';
 import 'database_service.dart';
 
@@ -44,6 +45,13 @@ class StorageService {
   }
 
   // ── Accessibility monitor storage ─────────────────────────────────────────
+
+  /// When Service Keeper itself was off. Written natively, so load the restarts
+  /// or the history first. That reads the preferences afresh.
+  Future<List<KeeperGap>> loadKeeperGaps() async {
+    final prefs = await SharedPreferences.getInstance();
+    return KeeperGap.parse(prefs.getString('keeper_gaps'));
+  }
 
   Future<Set<String>> loadA11yMonitoredKeys() async {
     final prefs = await SharedPreferences.getInstance();
@@ -153,6 +161,19 @@ class StorageService {
   Future<void> setGlobalIntervalEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_globalIntervalEnabledKey, enabled);
+  }
+
+  static const _defaultCheckIntervalKey = 'default_check_interval';
+
+  /// In minutes, for services without an interval of their own.
+  Future<int> getDefaultCheckInterval() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_defaultCheckIntervalKey) ?? 15;
+  }
+
+  Future<void> setDefaultCheckInterval(int minutes) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_defaultCheckIntervalKey, minutes);
   }
 
   // ── App relaunch idle gating ────────────────────────────────────────────

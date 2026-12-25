@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_keeper/models/monitored_service.dart';
 import 'package:service_keeper/services/backup_service.dart';
+import 'package:service_keeper/services/keeper_backup.dart';
 
 void main() {
   group('AppBackupSettings', () {
@@ -246,5 +247,50 @@ void main() {
       expect(
           BackupService.filterKeysForMissing(keys, {'com.missing'}), isEmpty);
     });
+  });
+
+  test('extra settings survive a backup, and bad ones are left out', () {
+    const settings = AppBackupSettings(more: {
+      'look': '{}',
+      'history_days': 30,
+      'relaunch_idle_mode': 'locked',
+    });
+    expect(AppBackupSettings.fromJson(settings.toJson()), settings);
+    expect(
+        AppBackupSettings.fromJson({
+          'more': {
+            'relaunch_idle_mode': 'rm -rf',
+            'history_days': '9',
+            'monitored_services': '[]',
+            'relaunch_wait_for_media': true,
+          }
+        }).more,
+        {'relaunch_wait_for_media': true});
+  });
+
+  test('the fingerprint ignores what changes by itself', () {
+    BackupData data({bool? running, bool enabled = true, int events = 0}) =>
+        BackupData(
+          version: 3,
+          exportedAt: DateTime.now(),
+          services: [
+            MonitoredService(
+                packageName: 'a.b',
+                serviceClass: 'a.b.S',
+                displayLabel: 'S',
+                enabled: enabled,
+                wasRunning: running,
+                lastChecked: running == null ? null : DateTime.now()),
+          ],
+          a11yMonitoredKeys: const {},
+          notifMonitoredKeys: const {},
+          a11yNotifOffKeys: const {},
+          notifListenerNotifOffKeys: const {},
+          settings: const AppBackupSettings(),
+          auditLog: List.filled(events, const {}),
+        );
+    final before = KeeperBackup.fingerprint(data());
+    expect(KeeperBackup.fingerprint(data(running: true, events: 3)), before);
+    expect(KeeperBackup.fingerprint(data(enabled: false)), isNot(before));
   });
 }

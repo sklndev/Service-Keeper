@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import '../models/monitored_service.dart';
 
 class AppBackupSettings {
@@ -7,11 +8,31 @@ class AppBackupSettings {
   final int defaultCheckInterval;
   final bool useMaterialYou;
 
+  /// Settings kept under their own preference names. Older backups lack them,
+  /// and restoring one leaves these alone.
+  final Map<String, Object> more;
+
+  /// Those names, each with a check of its value. A file can come from anywhere.
+  static final moreKeys = <String, bool Function(Object?)>{
+    'look': (v) => v is String,
+    'app_language': (v) => v is String,
+    'relaunch_idle_mode': (v) => const {
+          'always',
+          'no_foreground_app',
+          'inactivity',
+          'locked'
+        }.contains(v),
+    'relaunch_inactivity_seconds': (v) => v is int && v > 0,
+    'relaunch_wait_for_media': (v) => v is bool,
+    'history_days': (v) => v is int && v >= 0,
+  };
+
   const AppBackupSettings({
     this.useAppColors = false,
     this.globalIntervalEnabled = true,
     this.defaultCheckInterval = 15,
     this.useMaterialYou = false,
+    this.more = const {},
   });
 
   Map<String, dynamic> toJson() => {
@@ -19,6 +40,7 @@ class AppBackupSettings {
         'global_interval_enabled': globalIntervalEnabled,
         'default_check_interval': defaultCheckInterval,
         'use_material_you': useMaterialYou,
+        if (more.isNotEmpty) 'more': more,
       };
 
   factory AppBackupSettings.fromJson(Map<String, dynamic> json) =>
@@ -27,6 +49,11 @@ class AppBackupSettings {
         globalIntervalEnabled: json['global_interval_enabled'] as bool? ?? true,
         defaultCheckInterval: json['default_check_interval'] as int? ?? 15,
         useMaterialYou: json['use_material_you'] as bool? ?? false,
+        more: {
+          if (json['more'] case final Map<String, dynamic> saved)
+            for (final MapEntry(:key, value: isValid) in moreKeys.entries)
+              if (isValid(saved[key])) key: saved[key] as Object,
+        },
       );
 
   @override
@@ -35,7 +62,8 @@ class AppBackupSettings {
       useAppColors == other.useAppColors &&
       globalIntervalEnabled == other.globalIntervalEnabled &&
       defaultCheckInterval == other.defaultCheckInterval &&
-      useMaterialYou == other.useMaterialYou;
+      useMaterialYou == other.useMaterialYou &&
+      mapEquals(more, other.more);
 
   @override
   int get hashCode => Object.hash(useAppColors, globalIntervalEnabled,
