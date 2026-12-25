@@ -104,8 +104,9 @@ void main() async {
 
 /// Splash on a fresh start, otherwise straight back in.
 Widget _startScreen({required bool splash, required bool welcome}) {
-  if (splash) return const SplashScreen();
-  return welcome ? const WelcomeScreen(next: MainShell()) : const MainShell();
+  final first =
+      welcome ? const WelcomeScreen(next: MainShell()) : const MainShell();
+  return splash ? SplashScreen(next: first) : first;
 }
 
 class ServiceKeeperApp extends StatelessWidget {

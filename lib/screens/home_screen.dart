@@ -14,6 +14,7 @@ import '../services/storage_service.dart';
 import '../services/app_info_service.dart';
 import '../services/database_service.dart';
 import '../services/system_service.dart';
+import '../theme.dart';
 import '../widgets/action_sheet.dart';
 import '../widgets/app_group_card.dart';
 import '../widgets/expressive_loader.dart';
@@ -25,6 +26,8 @@ import '../widgets/reveal_route.dart';
 import '../widgets/section_label.dart';
 import '../widgets/swipe_style.dart';
 import '../widgets/watch_header.dart';
+import '../widgets/watch_log.dart';
+import '../widgets/panes.dart';
 import '../models/keeper_gap.dart';
 import '../models/watch_summary.dart';
 import '../watch_toast.dart';
@@ -77,6 +80,7 @@ class HomeScreen extends StatefulWidget {
 
   /// Revoked permissions on the other tabs, and the way to them.
   final int revoked;
+  final Map<String, String> revokedApps;
   final VoidCallback? onShowRevoked;
 
   /// How many services are stopped, whenever that changes.
@@ -95,6 +99,7 @@ class HomeScreen extends StatefulWidget {
     this.overflow = const SizedBox.shrink(),
     this.notices = const [],
     this.revoked = 0,
+    this.revokedApps = const {},
     this.onShowRevoked,
     this.onStoppedChange,
   });
@@ -140,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// The quarter hour under a finger on the dial.
   int? _scrub;
+  TimelineView _view = (zoom: 1, focus: 0.5, moving: false);
 
   /// Section names the user has folded away.
   final _folded = <String>{};
@@ -377,8 +383,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       setState(() {
         _services = list;
         if (_selectedServices.isNotEmpty) {
-          final validKeys =
-              list.map((s) => s.fullServiceName).toSet();
+          final validKeys = list.map((s) => s.fullServiceName).toSet();
           _selectedServices.removeWhere((k) => !validKeys.contains(k));
         }
       });
@@ -414,10 +419,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) {
       setState(() => _services = updated);
       final names = uninstalledPkgs.map((p) => p.split('.').last).join(', ');
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.removedUninstalledApps((names).toString())),
-        duration: const Duration(seconds: 4),
-      ));
+      _say(context.l10n.removedUninstalledApps(names));
     }
   }
 
@@ -481,6 +483,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) await _loadServices();
   }
 
+  void _say(String text, {bool bad = false}) {
+    final cs = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(text, style: bad ? TextStyle(color: cs.onError) : null),
+      backgroundColor: bad ? cs.error : null,
+      // A failure comes with advice, which takes longer to read.
+      duration: Duration(seconds: bad ? 6 : 4),
+    ));
+  }
+
   /// A tap in the hand when the last stopped service comes back.
   void _feelMend() {
     final count = _services.where(_isStopped).length;
@@ -497,17 +509,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final enabledCount = _services.where((s) => s.enabled).length;
     if (enabledCount == 0) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.noEnabledServicesToCheck)));
-      }
+      if (mounted) _say(context.l10n.noEnabledServicesToCheck);
       return;
     }
     final queued = await _system.runMonitorNowForAll();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.monitorTriggered(queued))),
-    );
+    _say(context.l10n.monitorTriggered(queued));
   }
 
   Future<void> _scheduleWork(MonitoredService service) async {
@@ -658,11 +665,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (changedInterval) updates.add(context.l10n.checkIntervalChange);
     if (changedRestart) updates.add(context.l10n.restartFallback);
     if (updates.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.appSettingsUpdated(
-            (appName).toString(), updates.join(context.l10n.andSeparator))),
-        duration: const Duration(seconds: 2),
-      ));
+      _say(context.l10n.appSettingsUpdated(
+          appName, updates.join(context.l10n.andSeparator)));
     }
   }
 
@@ -750,8 +754,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
+            style: dangerButton(Theme.of(context).colorScheme),
             child: Text(context.l10n.remove),
           ),
         ],
@@ -827,21 +830,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadServices();
 
     if (mounted) {
-      final success = ok && nowRunning == true;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(success
-            ? context.l10n
-                .serviceRestartedSuccessfully((service.displayLabel).toString())
-            : detail == ServiceManager.onlyOwnApp
-                ? context.l10n.unstartableToast(service.displayLabel)
-                : context.l10n
-                    .failedToRestart((service.displayLabel).toString())),
-        backgroundColor: success
-            ? Colors.green
-            : detail == ServiceManager.onlyOwnApp
-                ? null
-                : Colors.red,
-      ));
+      final name = service.displayLabel;
+      if (ok && nowRunning == true) {
+        _say(context.l10n.serviceRestartedSuccessfully(name));
+      } else if (detail == ServiceManager.onlyOwnApp) {
+        _say(context.l10n.unstartableToast(name));
+      } else {
+        _say(context.l10n.failedToRestart(name), bad: true);
+      }
     }
   }
 
@@ -908,14 +904,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted && !queued) {
         final hint =
             service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            context.l10n.couldNotRestart(
-                (service.displayLabel).toString(), (hint ?? '').toString()),
-          ),
-          backgroundColor: Colors.red,
-          duration: const Duration(seconds: 6),
-        ));
+        _say(context.l10n.couldNotRestart(service.displayLabel, hint ?? ''),
+            bad: true);
       }
       return;
     }
@@ -949,14 +939,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (mounted) {
         final hint =
             service.appRestartEnabled ? null : context.l10n.enableFallbackHint;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-            context.l10n.couldNotRestart(
-                (service.displayLabel).toString(), (hint ?? '').toString()),
-          ),
-          backgroundColor: Colors.red,
-          duration: const Duration(seconds: 6),
-        ));
+        _say(context.l10n.couldNotRestart(service.displayLabel, hint ?? ''),
+            bad: true);
       }
     }
     await _loadServices();
@@ -972,9 +956,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         .toList();
     if (enabled.isEmpty) {
       if (services.any((s) => s.enabled)) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(context.l10n.unstartableToast(
-                services.first.appName ?? services.first.displayLabel))));
+        _say(context.l10n.unstartableToast(
+            services.first.appName ?? services.first.displayLabel));
       }
       return;
     }
@@ -1066,22 +1049,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
     await _loadServices();
     if (mounted) {
-      final String msg;
-      final Color? color;
-      if (failCount == 0) {
-        msg = context.l10n.allServicesRestarted(successCount);
-        color = Colors.green;
-      } else if (successCount == 0) {
-        msg = context.l10n.servicesRestartFailed(failCount);
-        color = Colors.red;
-      } else {
-        msg = context.l10n
-            .restartResults((successCount).toString(), (failCount).toString());
-        color = Colors.orange;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), backgroundColor: color),
-      );
+      final l10n = context.l10n;
+      _say(
+          failCount == 0
+              ? l10n.allServicesRestarted(successCount)
+              : successCount == 0
+                  ? l10n.servicesRestartFailed(failCount)
+                  : l10n.restartResults('$successCount', '$failCount'),
+          bad: failCount > 0);
     }
   }
 
@@ -1178,8 +1153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
+            style: dangerButton(Theme.of(context).colorScheme),
             child: Text(context.l10n.remove),
           ),
         ],
@@ -1214,8 +1188,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Text(context.l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
+            style: dangerButton(Theme.of(context).colorScheme),
             child: Text(context.l10n.remove),
           ),
         ],
@@ -1422,23 +1395,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (e.value) e.key
     };
 
-    Widget header(double t) => WatchHeader(
+    String nameOf(String pkg) => _appNameCache[pkg] ?? pkg.split('.').last;
+
+    Widget header(double t, {double? size, double gap = 24}) => WatchHeader(
           t: t,
           top: top,
-          diameter: diameter,
+          diameter: size ?? diameter,
+          gap: gap,
           services: _services,
           restarts: _restarts,
           appColors: colorfulCardsNotifier.value ? _appColorCache : null,
           now: _now,
           shizuku: widget.shizukuStatus,
           shizukuSince: widget.shizukuSince,
-          appName: (pkg) => _appNameCache[pkg] ?? pkg.split('.').last,
+          appName: nameOf,
           busy: _busy || _restartingServices.isNotEmpty,
           loading: _loading,
           onRestart: (stopped) => _whileBusy(() => _restartAll(stopped)),
           onFixShizuku: widget.onShizukuWarning,
           onAdd: () => _addService(),
           revoked: widget.revoked,
+          revokedApps: widget.revokedApps.values.toList(),
           gaps: _gaps,
           restarting: _progress.isEmpty
               ? null
@@ -1447,10 +1424,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   _progress.values.fold(0, (n, p) => n + p.total)
                 ),
           onShowRevoked: widget.onShowRevoked,
-          onShowFailed: (pkg) =>
-              _viewAppHistory(pkg, _appNameCache[pkg] ?? pkg.split('.').last),
+          onShowFailed: (pkg) => _viewAppHistory(pkg, nameOf(pkg)),
           scrub: _scrub,
           onScrub: (slot) => setState(() => _scrub = slot),
+          view: _view,
+          onView: (view) => setState(() => _view = view),
+          onShowHistory: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => const ServiceAuditScreen.all())),
           highlightApps: open.isEmpty ? null : open,
           leading: _pulling
               ? const Padding(
@@ -1494,26 +1476,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         setState(() => _pulling = pulling);
       },
       child: LayoutBuilder(builder: (context, constraints) {
-        if (constraints.maxWidth >= 720) {
-          // Wide screens: the watch stays put, the apps scroll beside it.
-          return Row(
-            children: [
-              SizedBox(
-                width: 340,
-                child: SingleChildScrollView(
-                  child: SizedBox(height: expanded, child: header(0)),
-                ),
+        if (Panes.fit(context)) {
+          // The watch stays put, the apps scroll beside it. The dial takes what
+          // the navigation bar under it leaves.
+          final bar = MediaQuery.paddingOf(context).bottom;
+          final free = WatchHeader.expandedHeight(top, 0, textScale, 0);
+          final room = constraints.maxHeight - bar - free;
+          final size =
+              math.min(Panes.leftWidth(context) - 40, room).clamp(180.0, 340.0);
+          final gap = (room - size).clamp(0.0, 24.0);
+          return Panes(
+            left: Padding(
+              padding: EdgeInsets.only(bottom: bar),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: math.min(
+                        WatchHeader.expandedHeight(top, size, textScale, gap),
+                        constraints.maxHeight - bar),
+                    child: header(0, size: size, gap: gap),
+                  ),
+                  Expanded(
+                    child: WatchLog(
+                      slots: clockSlots(_restarts, _now),
+                      now: _now,
+                      appName: nameOf,
+                      scrub: _scrub,
+                      onScrub: (slot) => setState(() => _scrub = slot),
+                      onOpen: (pkg) => _viewAppHistory(pkg, nameOf(pkg)),
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: CustomScrollView(
-                  physics: physics,
-                  slivers: [
-                    SliverToBoxAdapter(child: SizedBox(height: top)),
-                    ...list,
-                  ],
-                ),
-              ),
-            ],
+            ),
+            right: CustomScrollView(
+              physics: physics,
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: top)),
+                ...list,
+              ],
+            ),
           );
         }
         return NotificationListener<ScrollEndNotification>(
@@ -1564,8 +1566,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Future.microtask(() {
       if (!mounted || !_scroll.hasClients) return;
       _scroll.animateTo(target,
-          duration: const Duration(milliseconds: 300),
-          curve: settleCurve);
+          duration: const Duration(milliseconds: 300), curve: settleCurve);
     });
     return false;
   }
@@ -1580,9 +1581,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       for (final g in groups)
         if (ready && (g.$3.any(_isStopped) || _progress.containsKey(g.$1))) g
     ];
+    // Running, but without the access they need.
+    final revoked = [
+      for (final g in groups)
+        if (ready && !stopped.contains(g) && _lostAccess(g.$1)) g
+    ];
     final running = [
       for (final g in groups)
-        if (!stopped.contains(g) && g.$3.any((s) => s.enabled)) g
+        if (!stopped.contains(g) &&
+            !revoked.contains(g) &&
+            g.$3.any((s) => s.enabled))
+          g
     ];
     // Their services can't be started, and none runs by itself right now.
     final unstartable = [
@@ -1592,11 +1601,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     running.removeWhere(unstartable.contains);
     final off = [
       for (final g in groups)
-        if (!g.$3.any((s) => s.enabled)) g
+        if (!revoked.contains(g) && !g.$3.any((s) => s.enabled)) g
     ];
     final parts = [
       if (ready) ...[
         ('stopped', l10n.sectionStopped, stopped, cs.error),
+        ('revoked', l10n.sectionRevoked, revoked, cs.error),
         ('running', l10n.sectionRunning, running, cs.primary),
         ('unstartable', l10n.unstartable, unstartable, cs.onSurfaceVariant),
         ('off', l10n.sectionOff, off, cs.onSurfaceVariant),
@@ -1605,6 +1615,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ].where((p) => p.$3.isNotEmpty).toList();
     // One kind needs no heading.
     final labelled = parts.length > 1;
+
+    var before = 0;
+    int arrival(int cards) => (before += cards) - cards;
 
     return [
       for (final (key, label, apps, color) in parts)
@@ -1619,7 +1632,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           onToggle: () => setState(() {
             if (!_folded.remove(key)) _folded.add(key);
           }),
-          builder: (_) => _buildAppGroups(apps),
+          builder: ((first) =>
+              (_) => _buildAppGroups(apps, first))(arrival(apps.length)),
         ),
     ];
   }
@@ -1637,7 +1651,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final isMissingAfterRestore = _restoredMissingPackages.contains(pkg);
     final stopped =
         services.where((s) => s.state == ServiceState.crashed).length;
-    final anyIssue = stopped > 0;
+    final ready = widget.shizukuStatus == ShizukuStatus.ready;
+    final lostAccess = ready && stopped == 0 && _lostAccess(pkg);
+    final anyIssue = stopped > 0 || lostAccess;
     final anyEnabled = services.any((s) => s.enabled);
     final watched = services.where((s) => s.enabled);
     final allEnabledNotifOff =
@@ -1655,22 +1671,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         .length;
     final unstartable =
         watched.where((s) => s.state == ServiceState.unstartable).length;
-    final status = !anyEnabled
-        ? l10n.cardOff
-        : widget.shizukuStatus != ShizukuStatus.ready
-            ? l10n.cardNotWatched
-            : anyIssue
-                ? l10n.cardStopped(watched.length, stopped)
-                : watched.every((s) => s.state == ServiceState.unknown)
-                    ? l10n.watchChecking
-                    : [
-                        if (watched.length > unstartable)
-                          l10n.cardRunning(watched.length - unstartable),
-                        if (unstartable > 0)
-                          l10n.cardUnstartable(unstartable)
-                        else if (restarts > 0)
-                          l10n.cardRestarts(restarts),
-                      ].join(' · ');
+    final status = lostAccess
+        ? l10n.accessRevoked
+        : !anyEnabled
+            ? l10n.cardOff
+            : widget.shizukuStatus != ShizukuStatus.ready
+                ? l10n.cardNotWatched
+                : anyIssue
+                    ? l10n.cardStopped(watched.length, stopped)
+                    : watched.every((s) => s.state == ServiceState.unknown)
+                        ? l10n.watchChecking
+                        : [
+                            if (watched.length > unstartable)
+                              l10n.cardRunning(watched.length - unstartable),
+                            if (unstartable > 0)
+                              l10n.cardUnstartable(unstartable)
+                            else if (restarts > 0)
+                              l10n.cardRestarts(restarts),
+                          ].join(' · ');
 
     final progress = _progress[pkg];
     final at = _scrub;
@@ -1679,9 +1697,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return AppGroupCard(
       key: ValueKey(pkg),
-      statusColor: !anyEnabled ||
+      statusColor: !anyEnabled && !lostAccess ||
               widget.shizukuStatus != ShizukuStatus.ready ||
-              _onlyUnstartable(services)
+              !lostAccess && _onlyUnstartable(services)
           ? Theme.of(context).colorScheme.outlineVariant
           : anyIssue
               ? Theme.of(context).colorScheme.error
@@ -1707,6 +1725,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ].join(' · '),
       groupState: groupState,
       hasIssue: anyIssue,
+      trailing: !ready || !anyIssue || progress != null || _isInSelectionMode
+          ? null
+          : FilledButton(
+              style: smallDangerButton(Theme.of(context).colorScheme),
+              onPressed: lostAccess
+                  ? widget.onShowRevoked
+                  : () => _whileBusy(
+                      () => _restartAll(services.where(_isStopped).toList())),
+              child: Text(lostAccess ? l10n.accessFix : l10n.watchRestart),
+            ),
       dimToggle: widget.shizukuStatus != ShizukuStatus.ready,
       onGroupStateChanged: (state) => _setGroupState(pkg, services, state),
       actions: [
@@ -1773,11 +1801,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildAppGroups(
-      List<(String, String, List<MonitoredService>)> groups) {
+      List<(String, String, List<MonitoredService>)> groups, int arrival) {
     final look = lookNotifier.value;
     bool open(int i) =>
         i >= 0 && i < groups.length && (_expandedGroups[groups[i].$1] ?? false);
     return M3EDismissibleCardColumn(
+      arrival: arrival,
       itemCount: groups.length,
       itemBuilder: (context, i) {
         final (pkg, appName, services) = groups[i];
@@ -1897,6 +1926,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _onlyUnstartable(List<MonitoredService> services) => services
       .where((s) => s.enabled)
       .every((s) => s.state == ServiceState.unstartable);
+
+  bool _lostAccess(String pkg) => widget.revokedApps.containsKey(pkg);
 
   bool _isStopped(MonitoredService s) =>
       s.enabled && s.state == ServiceState.crashed;

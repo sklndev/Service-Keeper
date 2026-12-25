@@ -65,6 +65,7 @@ class KeeperForegroundService : Service() {
     }
     private val languageListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == APP_LANGUAGE_KEY) refreshLocalizedNotification()
+        NewAccess.onWatchedChanged(applicationContext, key)
     }
 
     private fun refreshLocalizedNotification() {
@@ -300,7 +301,9 @@ class KeeperForegroundService : Service() {
             try {
                 val current = ShizukuExecutor.exec(
                     "settings get secure enabled_accessibility_services"
-                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@synchronized
+                )?.trim()?.let { if (it == "null") "" else it } ?: return@synchronized
+                NewAccess.check(applicationContext, AccessKind.ACCESSIBILITY, componentsIn(current))
+                if (current.isEmpty()) return@synchronized
 
                 val enabledSet = componentsIn(current)
 
@@ -414,7 +417,9 @@ class KeeperForegroundService : Service() {
             try {
                 val current = ShizukuExecutor.exec(
                     "settings get secure enabled_notification_listeners"
-                )?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return@synchronized
+                )?.trim()?.let { if (it == "null") "" else it } ?: return@synchronized
+                NewAccess.check(applicationContext, AccessKind.LISTENER, componentsIn(current))
+                if (current.isEmpty()) return@synchronized
 
                 val enabledSet = (if (askAndroid) listenersInUse() else null) ?: componentsIn(current)
 
@@ -631,7 +636,7 @@ class KeeperForegroundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notif = NotificationCompat.Builder(this, RESTART_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -659,7 +664,7 @@ class KeeperForegroundService : Service() {
         val text = if (currentCount == 0) appString(R.string.no_services_configured)
                    else appLanguageResources().getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
         NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(appString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(tapIntent)

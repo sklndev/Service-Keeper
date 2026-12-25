@@ -45,4 +45,10 @@
     <string name="update_available_text">Open Settings to install it</string>
     <string name="relaunch_snooze_chip">%1$d min</string>
     <string name="relaunch_snooze_for">Snooze for %1$d minutes</string>
+    <string name="new_access_channel">New access</string>
+    <string name="new_access_accessibility">%1$s can now use accessibility</string>
+    <string name="new_access_notifications">%1$s can now read notifications</string>
+    <string name="new_access_text">Turn it back on if Android switches it off?</string>
+    <string name="new_access_watch">Watch it</string>
+    <string name="new_access_ignore">No thanks</string>
 </resources>

@@ -19,6 +19,7 @@ class Surfaces extends ThemeExtension<Surfaces> {
     this.cards = Finish.solid,
     this.buttons = Finish.solid,
     this.muted = false,
+    this.fade = false,
     this.stripe = true,
     this.native = false,
   });
@@ -28,6 +29,7 @@ class Surfaces extends ThemeExtension<Surfaces> {
         cards = look.cards,
         buttons = look.buttons,
         muted = look.mutedCards,
+        fade = look.fadeCards,
         stripe = look.statusStripe,
         native = look.usesStyleColour;
 
@@ -41,6 +43,9 @@ class Surfaces extends ThemeExtension<Surfaces> {
 
   /// Coloured cards use a soft version of their app's colour.
   final bool muted;
+
+  /// Open coloured cards fade towards the bottom.
+  final bool fade;
 
   /// Cards carry their state as a line down the left.
   final bool stripe;
@@ -243,9 +248,11 @@ class Surfaces extends ThemeExtension<Surfaces> {
       cards == other.cards &&
       buttons == other.buttons &&
       muted == other.muted &&
+      fade == other.fade &&
       stripe == other.stripe &&
       native == other.native;
 
   @override
-  int get hashCode => Object.hash(style, cards, buttons, muted, stripe, native);
+  int get hashCode =>
+      Object.hash(style, cards, buttons, muted, fade, stripe, native);
 }

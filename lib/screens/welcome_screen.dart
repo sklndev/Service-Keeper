@@ -1,23 +1,36 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../look.dart';
-import '../theme.dart';
 import '../l10n/l10n.dart';
+import '../look.dart';
+import '../models/audit_event.dart';
+import '../models/dial_shape.dart';
+import '../models/watch_summary.dart';
+import '../services/app_info_service.dart';
 import '../services/shizuku_service.dart';
 import '../services/system_service.dart';
-import '../widgets/app_group_card.dart';
+import '../theme.dart';
+import '../widgets/balanced_text.dart';
 import '../widgets/connected_choice.dart';
+import '../widgets/keeper_mark.dart';
 import '../widgets/language_toggle.dart';
 import '../widgets/plain_run.dart';
 import '../widgets/surfaces.dart';
+import '../widgets/wash.dart';
+import '../widgets/watch_dial.dart';
+import '../widgets/watch_header.dart';
 
-/// Shown once, on the first start, before [next]: what the app does, how to
-/// set an app's mode, and the permissions it needs.
+/// Shown once, on the first start, before [next]. One dial stays on screen all
+/// the way: it draws itself, an app gets thrown off it and comes back, and it
+/// wakes once Shizuku is allowed. By then it is where the Services tab has it.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, required this.next});
 
@@ -34,7 +47,17 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-const _last = 4;
+const _last = 2;
+const _demoApp = 'Family Locator';
+
+/// The buttons' height, and what the words of the pages need above them. The
+/// dial gets the rest.
+const _controlsHeight = 80.0;
+
+/// Kept clear for the language button.
+const _topHeight = 36.0;
+const _wordsHeight = 215.0;
+const _permissionsHeight = 400.0;
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   final _pages = PageController();
@@ -43,8 +66,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   /// Shizuku is allowed, so the app can do its job.
   bool _ready = false;
 
+  /// Off, monitor or notify, for the app on the second page.
+  int _mode = 2;
+
+  /// That app is off the dial, or held past its edge.
+  bool _gone = false, _leaving = false;
+
+  /// Its restarts, all of them the user's own doing.
+  final _restarts = <AuditEvent>[];
+  bool _notice = false;
+  Timer? _noticeTimer;
+
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     _pages.dispose();
     super.dispose();
   }
@@ -54,8 +89,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       _pages.jumpToPage(page);
     } else {
       _pages.animateToPage(page,
-          duration: const Duration(milliseconds: 420),
-          curve: settleCurve);
+          duration: const Duration(milliseconds: 420), curve: settleCurve);
     }
   }
 
@@ -63,48 +97,388 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final navigator = Navigator.of(context);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(WelcomeScreen._seenKey, true);
-    navigator
-        .pushReplacement(MaterialPageRoute<void>(builder: (_) => widget.next));
+    // The dial is in the same place on both, so it stays put in the fade.
+    navigator.pushReplacement(PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 320),
+      pageBuilder: (_, __, ___) => widget.next,
+      transitionsBuilder: (_, animation, __, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ));
+  }
+
+  void _onBack() {
+    setState(() {
+      _gone = false;
+      _restarts.add(AuditEvent(
+        timestamp: DateTime.now(),
+        packageName: 'demo',
+        serviceClass: 'demo.Service',
+        displayLabel: _demoApp,
+        eventType: AuditEventType.restartSuccess,
+      ));
+      _notice = _mode == 2;
+    });
+    _noticeTimer?.cancel();
+    if (_notice) {
+      _noticeTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (mounted) setState(() => _notice = false);
+      });
+    }
+  }
+
+  static bool _large(Size size) => size.shortestSide >= 600;
+
+  /// Centre and size of the dial on [page]. On a phone the last page has it
+  /// where the Services tab does.
+  (Offset, double) _dialOn(int page, Size size, EdgeInsets safe, double scale) {
+    final height = size.height - safe.vertical;
+    if (size.width > size.height) {
+      return (
+        Offset(size.width / 4, safe.top + height / 2),
+        math.min(size.width / 2, height) - 24
+      );
+    }
+    if (page == _last && !_large(size)) {
+      final d = WatchHeader.diameterFor(size, scale);
+      return (Offset(size.width / 2, safe.top + 24 + d / 2), d);
+    }
+    final words = page == _last ? _permissionsHeight : _wordsHeight;
+    final room = height - _topHeight - _controlsHeight - words * scale;
+    final d = math.min(size.width - 24, room - 16).clamp(170.0, 620.0);
+    return (
+      Offset(size.width / 2, safe.top + _topHeight + math.max(room, d) / 2),
+      d
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemBars(theme),
-      child: PopScope(
-        canPop: _page == 0,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _go(_page - 1);
-        },
-        child: Scaffold(
-          body: Column(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: systemBars(Theme.of(context)),
+        child: PopScope(
+          canPop: _page == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _go(_page - 1);
+          },
+          child: Scaffold(
+            body: LayoutBuilder(
+                builder: (context, box) => _layout(context, box.biggest)),
+          ),
+        ),
+      );
+
+  Widget _layout(BuildContext context, Size size) {
+    final safe = MediaQuery.paddingOf(context);
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final beside = size.width > size.height;
+    // The permissions need the whole of a small screen.
+    final roomy = beside || size.height / scale >= 720;
+    final left = beside ? size.width / 2 : 0.0;
+
+    Widget page(int page, Widget words) {
+      final (centre, d) = _dialOn(page, size, safe, scale);
+      return Padding(
+        padding: EdgeInsets.only(
+          left: left,
+          top: beside || (page == _last && !roomy)
+              ? safe.top + 8
+              : centre.dy + d / 2 + 8,
+          bottom: safe.bottom + _controlsHeight,
+        ),
+        child: Align(
+          alignment: page == _last && !beside && !_large(size)
+              ? Alignment.topCenter
+              : Alignment.bottomCenter,
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: words,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Large enough to fill the line on any phone, so each sentence gets one.
+    final title = titleStyle(
+        Theme.of(context).textTheme,
+        Theme.of(context).colorScheme.onSurface,
+        math.min(32, ((beside ? size.width / 2 : size.width) - 48) * 0.0885));
+
+    return Stack(
+      children: [
+        const Positioned.fill(child: Wash()),
+        Positioned.fill(
+          child: _moving((p) => _dial(context, p, size, safe, scale, roomy)),
+        ),
+        Positioned.fill(
+          child: PageView(
+            controller: _pages,
+            onPageChanged: (page) => setState(() => _page = page),
             children: [
-              Expanded(
-                child: PageView(
-                  controller: _pages,
-                  onPageChanged: (page) => setState(() => _page = page),
+              page(0, _Hello(title: title)),
+              page(
+                1,
+                _TryIt(
+                  title: title,
+                  mode: _mode,
+                  gone: _gone,
+                  tried: _restarts.isNotEmpty,
+                  onMode: (mode) {
+                    Haptics.tick();
+                    setState(() => _mode = mode);
+                  },
+                ),
+              ),
+              page(
+                _last,
+                _Permissions(
+                  title: title,
+                  onReady: (ready) {
+                    if (ready != _ready) setState(() => _ready = ready);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        _moving((p) => _app(p, size, safe, scale)),
+        Positioned(
+          top: safe.top + 4,
+          right: 12,
+          child: _moving((p) => IgnorePointer(
+                ignoring: _page != 0,
+                child: Opacity(
+                    opacity: (1 - p * 2).clamp(0.0, 1.0),
+                    child: const LanguageToggle()),
+              )),
+        ),
+        Positioned(
+          left: left,
+          right: 0,
+          bottom: safe.bottom,
+          height: _controlsHeight,
+          child: _controls(context),
+        ),
+        AnimatedPositioned(
+          duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 340),
+          curve: settleCurve,
+          left: 12,
+          right: 12,
+          top: _notice && _page == 1 ? safe.top + 4 : -140 * scale,
+          child: const ExcludeSemantics(child: _Notice()),
+        ),
+      ],
+    );
+  }
+
+  /// Rebuilds with how far the pages have been turned.
+  Widget _moving(Widget Function(double p) builder) => AnimatedBuilder(
+        animation: _pages,
+        builder: (context, _) => builder(
+            _pages.hasClients && _pages.position.haveDimensions
+                ? _pages.page!.clamp(0, _last).toDouble()
+                : _page.toDouble()),
+      );
+
+  /// Where the dial is part way between two pages.
+  (Offset, double) _dialAt(double p, Size size, EdgeInsets safe, double scale) {
+    final from = _dialOn(p.floor(), size, safe, scale);
+    final to = _dialOn(p.ceil(), size, safe, scale);
+    final t = p - p.floor();
+    return (Offset.lerp(from.$1, to.$1, t)!, lerpDouble(from.$2, to.$2, t)!);
+  }
+
+  Widget _dial(BuildContext context, double p, Size size, EdgeInsets safe,
+      double scale, bool roomy) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final (centre, d) = _dialAt(p, size, safe, scale);
+    final radius = d / 2 - 30;
+    final end = (p - 1).clamp(0.0, 1.0);
+    final now = DateTime.now();
+
+    Widget dial({required bool awake}) => WatchDial(
+          // Drawn afresh when Shizuku wakes it.
+          key: ValueKey(awake ? 'awake $_ready' : 'asleep'),
+          slots: clockSlots(end < 0.5 ? _restarts : const [], now),
+          shape: DialShape(
+            now: now,
+            center: centre,
+            radius: radius,
+            lineMid: centre,
+            lineWidth: d,
+            t: 0,
+          ),
+          onScrub: (_) {},
+          semanticLabel: '',
+          clear: awake
+              ? const []
+              : [
+                  Rect.fromCenter(
+                      center: centre, width: radius * 2 - 24, height: 24)
+                ],
+          clearing: 1,
+          watching: awake,
+          // The light that goes looking for it.
+          busy: awake && _gone && _mode != 0 && end < 0.5,
+          alarm: end < 0.5 && (_gone || _leaving),
+          ringLabels: scale <= 1.15,
+        );
+
+    Widget word(String text, Color color, double opacity) => Center(
+          child: Opacity(
+            opacity: opacity.clamp(0.0, 1.0),
+            child: Text(text, style: titleStyle(theme.textTheme, color, 28)),
+          ),
+        );
+
+    final restarts = _restarts.length;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: Opacity(
+          opacity: roomy ? 1 : 1 - end,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (end > 0) Opacity(opacity: end, child: dial(awake: false)),
+              Opacity(opacity: _ready ? 1 : 1 - end, child: dial(awake: true)),
+              Positioned.fromRect(
+                rect: Rect.fromCircle(center: centre, radius: radius),
+                child: Stack(
                   children: [
-                    const _Welcome(),
-                    const _KeepRunning(),
-                    const _KeepAccess(),
-                    const _Modes(),
-                    _Permissions(onReady: (ready) {
-                      if (ready != _ready) setState(() => _ready = ready);
-                    }),
+                    if (p < 0.5)
+                      Center(
+                        child: Opacity(
+                          opacity: 1 - p * 2,
+                          child: Transform.scale(
+                            scale: 1 - p * 0.6,
+                            child: KeeperMark(
+                                size: radius * 0.92, color: cs.primary),
+                          ),
+                        ),
+                      ),
+                    if (end > 0.5)
+                      word(_ready ? l10n.sectionWatched : l10n.watchNotWatching,
+                          cs.onSurface, end * 2 - 1),
                   ],
                 ),
               ),
-              SafeArea(
-                top: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                      child: _controls(context),
+              if (restarts > 0)
+                Positioned(
+                  left: 0,
+                  right: size.width - centre.dx * 2,
+                  top: centre.dy + radius + 36,
+                  child: Opacity(
+                    opacity: (1 - end * 2).clamp(0.0, 1.0),
+                    child: Text(
+                      l10n.cardRestarts(restarts),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The app on the dial, over everything it may be thrown across.
+  Widget _app(double p, Size size, EdgeInsets safe, double scale) {
+    final (centre, d) = _dialAt(p, size, safe, scale);
+    final radius = d / 2 - 30;
+    final here = (1 - (p - 1).abs() * 2).clamp(0.0, 1.0);
+    final side = radius * 0.66;
+    return Positioned.fromRect(
+      rect: Rect.fromCircle(center: centre, radius: radius),
+      child: Visibility(
+        visible: here > 0,
+        maintainState: true,
+        child: _Runaway(
+          size: side,
+          reach: radius * 0.85,
+          active: _page == 1,
+          watched: _mode != 0,
+          here: here,
+          onEdge: (past) => setState(() => _leaving = past),
+          onStop: () => setState(() => _gone = true),
+          onBack: _onBack,
+          child: DecoratedBox(
+            decoration: const ShapeDecoration(
+                color: Color(0xFF6B34C4), shape: cookieShape),
+            child:
+                Icon(Icons.location_on, size: side * 0.46, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// One button, always in the same place.
+  Widget _controls(BuildContext context) {
+    final l10n = context.l10n;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final label = switch (_page) {
+      0 => l10n.welcomeStart,
+      _last => _ready ? l10n.onboardFinish : l10n.onboardFinishWithout,
+      _ => l10n.onboardNext,
+    };
+    final words = AnimatedSwitcher(
+      duration: Duration(milliseconds: still ? 0 : 260),
+      switchInCurve: const Interval(0.4, 1),
+      switchOutCurve: const Interval(0.6, 1),
+      child: FittedBox(
+        key: ValueKey(label),
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label,
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 10),
+            const Icon(Icons.arrow_forward, size: 20),
+          ],
+        ),
+      ),
+    );
+    void next() => _page == _last ? _finish() : _go(_page + 1);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          child: Row(
+            children: [
+              AnimatedSize(
+                duration: Duration(milliseconds: still ? 0 : 260),
+                curve: settleCurve,
+                child: _page == 0
+                    ? const SizedBox(height: 48)
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: IconButton(
+                          tooltip: MaterialLocalizations.of(context)
+                              .backButtonTooltip,
+                          onPressed: () => _go(_page - 1),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                      ),
+              ),
+              Expanded(
+                child: SizedBox(
+                  height: 56,
+                  child: _page == _last && !_ready
+                      ? OutlinedButton(onPressed: next, child: words)
+                      : FilledButton(onPressed: next, child: words),
                 ),
               ),
             ],
@@ -113,594 +487,387 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       ),
     );
   }
-
-  Widget _controls(BuildContext context) {
-    final l10n = context.l10n;
-    final cs = Theme.of(context).colorScheme;
-    final big = FilledButton.styleFrom(minimumSize: const Size.fromHeight(56));
-    Widget words(String text) => Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(text,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
-            ),
-            const SizedBox(width: 10),
-            const Icon(Icons.arrow_forward, size: 20),
-          ],
-        );
-
-    if (_page == 0) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FilledButton(
-              style: big,
-              onPressed: () => _go(1),
-              child: words(l10n.welcomeStart)),
-          TextButton(
-              onPressed: () => _go(_last), child: Text(l10n.onboardSkip)),
-        ],
-      );
-    }
-
-    final back = IconButton(
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-      onPressed: () => _go(_page - 1),
-      icon: const Icon(Icons.arrow_back),
-    );
-    if (_page == _last) {
-      return Row(
-        children: [
-          back,
-          const SizedBox(width: 12),
-          Expanded(
-            child: _ready
-                ? FilledButton(
-                    style: big,
-                    onPressed: _finish,
-                    child: words(l10n.onboardFinish))
-                : OutlinedButton(
-                    style: big,
-                    onPressed: _finish,
-                    child: words(l10n.onboardFinishWithout)),
-          ),
-        ],
-      );
-    }
-    return Row(
-      children: [
-        back,
-        Expanded(
-          child: ExcludeSemantics(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i <= _last; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOutCubic,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    height: 8,
-                    width: i == _page ? 22 : 8,
-                    decoration: ShapeDecoration(
-                      color: i == _page ? cs.primary : cs.outlineVariant,
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        FloatingActionButton(
-          heroTag: null,
-          shape: cookieShape,
-          tooltip: l10n.onboardNext,
-          onPressed: () => _go(_page + 1),
-          child: const Icon(Icons.arrow_forward),
-        ),
-      ],
-    );
-  }
 }
 
-/// A page that scrolls when the screen or the text leaves too little room.
-class _Page extends StatelessWidget {
-  const _Page({required this.children, this.header});
+/// An app that can be thrown off the dial. It springs back if it is [watched].
+class _Runaway extends StatefulWidget {
+  const _Runaway({
+    required this.size,
+    required this.reach,
+    required this.active,
+    required this.watched,
+    required this.here,
+    required this.onEdge,
+    required this.onStop,
+    required this.onBack,
+    required this.child,
+  });
 
-  final Widget? header;
-  final List<Widget> children;
+  final double size;
+
+  /// How far from its place it counts as gone.
+  final double reach;
+
+  /// Its page is open.
+  final bool active;
+  final bool watched;
+
+  /// How much of it has arrived, from 0 to 1, while its page turns.
+  final double here;
+  final ValueChanged<bool> onEdge;
+  final VoidCallback onStop, onBack;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              children: [
-                if (header != null)
-                  header!
-                else
-                  SizedBox(height: MediaQuery.paddingOf(context).top + 16),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
+  State<_Runaway> createState() => _RunawayState();
 }
 
-class _Title extends StatelessWidget {
-  const _Title(this.title, this.body);
+class _RunawayState extends State<_Runaway> with TickerProviderStateMixin {
+  // The navigation bar's spring, so things bounce alike.
+  static final _bounce =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 200, ratio: 0.5);
+  static final _away =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 60);
 
-  final String title;
-  final String body;
+  late final _x = AnimationController.unbounded(vsync: this)
+    ..addListener(_onMove);
+  late final _y = AnimationController.unbounded(vsync: this)
+    ..addListener(_onMove);
+  Timer? _timer;
+  bool _held = false, _edge = false, _gone = false, _returning = false;
+  int _nudges = 0;
+
+  Offset get _at => Offset(_x.value, _y.value);
+
+  @override
+  void didUpdateWidget(_Runaway old) {
+    super.didUpdateWidget(old);
+    if (widget.active != old.active || widget.watched != old.watched) _wait();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _x.dispose();
+    _y.dispose();
+    super.dispose();
+  }
+
+  /// Comes back if someone is watching it. Until it has been touched, it jumps
+  /// now and then to show that it moves.
+  void _wait() {
+    _timer?.cancel();
+    if (!widget.active || _held) return;
+    if (_gone) {
+      if (!widget.watched || _returning) return;
+      _timer = Timer(const Duration(milliseconds: 850), _comeBack);
+    } else if (_nudges < 3 && !MediaQuery.disableAnimationsOf(context)) {
+      _timer = Timer(const Duration(milliseconds: 1500), () {
+        _nudges++;
+        _y.animateWith(SpringSimulation(_bounce, _y.value, 0, -340));
+        _wait();
+      });
+    }
+  }
+
+  void _spring(SpringDescription spring, Offset to, Offset speed) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _x.value = to.dx;
+      _y.value = to.dy;
+      return;
+    }
+    _x.animateWith(SpringSimulation(spring, _x.value, to.dx, speed.dx));
+    _y.animateWith(SpringSimulation(spring, _y.value, to.dy, speed.dy));
+  }
+
+  void _comeBack([Offset speed = Offset.zero]) {
+    _returning = true;
+    _spring(_bounce, Offset.zero, speed);
+  }
+
+  void _onMove() {
+    if (!_returning || _held || _at.distance > 10) return;
+    _returning = false;
+    if (!_gone) return;
+    _gone = false;
+    Haptics.thud();
+    widget.onBack();
+  }
+
+  void _grab() {
+    _timer?.cancel();
+    _nudges = 3;
+    _x.stop();
+    _y.stop();
+    setState(() => _held = true);
+  }
+
+  void _setEdge(bool past) {
+    if (past == _edge) return;
+    _edge = past;
+    widget.onEdge(past);
+  }
+
+  void _drag(Offset delta) {
+    _x.value += delta.dx;
+    _y.value += delta.dy;
+    final past = _at.distance > widget.reach;
+    if (past != _edge) Haptics.tick();
+    _setEdge(past);
+  }
+
+  void _drop(Offset speed) {
+    setState(() => _held = false);
+    // Where it would coast to decides, so a short flick is enough.
+    final ahead = _at + speed * 0.12;
+    if (ahead.distance > widget.reach) {
+      _throw(ahead, speed);
+    } else if (_at.distance < 4) {
+      _stop();
+    } else {
+      _comeBack(speed);
+    }
+  }
+
+  void _letBe() {
+    setState(() => _held = false);
+    _comeBack();
+  }
+
+  /// For a tap, and for screen readers.
+  void _stop() => _throw(const Offset(0, -1), Offset.zero);
+
+  void _throw(Offset way, Offset speed) {
+    final direction = way / way.distance;
+    _returning = false;
+    _spring(_away, direction * (widget.reach * 2 + 200),
+        direction * math.max(speed.distance, 1100));
+    if (!_gone) {
+      _gone = true;
+      widget.onStop();
+    }
+    _setEdge(false);
+    _wait();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontSize: 30,
-                height: 1.15,
-                letterSpacing: -0.6,
-                fontWeight: FontWeight.w700,
-                fontVariations: const [
-                  FontVariation('opsz', 32),
-                  FontVariation('wght', 700),
-                ],
+    final app = Semantics(
+      button: true,
+      label: context.l10n.onboardDemoStop(_demoApp),
+      onTap: _stop,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
+        onPanDown: (_) => _grab(),
+        onPanUpdate: (d) => _drag(d.delta),
+        onPanEnd: (d) => _drop(d.velocity.pixelsPerSecond),
+        onPanCancel: _letBe,
+        child: AnimatedScale(
+          scale: _held ? 1.08 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: SizedBox.square(dimension: widget.size, child: widget.child),
+        ),
+      ),
+    );
+    final word = Text(context.l10n.sectionStopped,
+        style: titleStyle(theme.textTheme, theme.colorScheme.error, 28));
+
+    return AnimatedBuilder(
+      animation: Listenable.merge([_x, _y]),
+      builder: (context, _) {
+        final far = _at.distance / widget.reach;
+        return Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            // Uncovered as the app leaves, covered again as it returns.
+            IgnorePointer(
+              child: ExcludeSemantics(
+                child: Opacity(
+                    opacity: widget.here * ((far - 0.8) * 2).clamp(0.0, 1.0),
+                    child: word),
               ),
             ),
+            Transform.translate(
+              offset: _at,
+              child: Opacity(
+                // Whole up to the dial's edge, then it thins out.
+                opacity: widget.here * (3.2 - far).clamp(0.0, 1.0),
+                child: Transform.rotate(
+                  angle: _at.dx / 420,
+                  child: Transform.scale(
+                      scale: 0.7 + 0.3 * widget.here, child: app),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// What Android shows after a restart, as it comes in.
+class _Notice extends StatelessWidget {
+  const _Notice();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Material(
+          color: cs.surfaceContainerHighest,
+          elevation: 6,
+          shadowColor: Colors.black54,
+          borderRadius: BorderRadius.circular(28),
+          child: ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            leading: CircleAvatar(
+              radius: 18,
+              backgroundColor: cs.primary,
+              child: KeeperMark(size: 22, color: cs.onPrimary),
+            ),
+            title: Text(_demoApp,
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600)),
+            subtitle: Text(context.l10n.onboardDemoNotice,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
           ),
-          const SizedBox(height: 8),
-          Text(body,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                  height: 1.45, color: theme.colorScheme.onSurfaceVariant)),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Badge extends StatelessWidget {
-  const _Badge(this.icon, {this.size = 44});
+class _Hello extends StatelessWidget {
+  const _Hello({required this.title});
 
-  final IconData icon;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      width: size,
-      height: size,
-      decoration: ShapeDecoration(color: cs.primaryContainer, shape: cookieShape),
-      child: Icon(icon, size: size * 0.5, color: cs.onPrimaryContainer),
-    );
-  }
-}
-
-class _Welcome extends StatelessWidget {
-  const _Welcome();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurfaceVariant;
-
-    return _Page(
-      header: const _Hero(),
-      children: [
-        Text(l10n.appName,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineLarge?.copyWith(
-              letterSpacing: -0.8,
-              fontWeight: FontWeight.w700,
-              fontVariations: const [
-                FontVariation('opsz', 32),
-                FontVariation('wght', 750),
-              ],
-            )),
-        const SizedBox(height: 8),
-        Text(l10n.welcomeTagline,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyLarge?.copyWith(color: muted)),
-        const SizedBox(height: 14),
-        const _Promises(),
-      ],
-    );
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero();
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final width = constraints.maxWidth;
-      return SizedBox(
-        width: width,
-        height: width * 0.66,
-        child: Stack(
-          children: [
-            // Wider than the screen, so the shapes run off both sides.
-            Positioned.fill(
-              child: ClipRect(
-                child: OverflowBox(
-                  maxWidth: width * 1.3,
-                  maxHeight: width * 1.3 / 1.5,
-                  child: Image.asset('lib/assets/welcome.webp',
-                      width: width * 1.3, excludeFromSemantics: true),
-                ),
-              ),
-            ),
-            const Align(
-              alignment: Alignment.topRight,
-              child: SafeArea(
-                child: Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: LanguageToggle(),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    });
-  }
-}
-
-class _Promises extends StatelessWidget {
-  const _Promises();
+  final TextStyle title;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-
-    // The title says it, so there is no second line.
-    Widget item(IconData icon, String title, {VoidCallback? onTap}) => InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-            child: Column(
-              children: [
-                Icon(icon, color: cs.primary, size: 24),
-                const SizedBox(height: 6),
-                Text(title,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-        );
-
-    final items = [
-      item(Icons.favorite, l10n.welcomeFreeTitle),
-      item(Icons.code, l10n.welcomeSourceTitle,
-          onTap: () => launchUrl(
-              Uri.parse('https://github.com/sklndev/Service-Keeper'),
-              mode: LaunchMode.externalApplication)),
-      item(Icons.visibility_off, l10n.welcomeTrackingTitle),
-      item(Icons.smartphone, l10n.welcomeDeviceTitle),
-    ];
-    return Material(
-      color: cs.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: LayoutBuilder(builder: (context, constraints) {
-          // Two rows when four columns would squeeze the text.
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final columns = constraints.maxWidth / scale < 320 ? 2 : 4;
-          return Wrap(
-            children: [
-              for (final item in items)
-                SizedBox(width: constraints.maxWidth / columns, child: item),
-            ],
-          );
-        }),
-      ),
-    );
-  }
-}
-
-/// Steps a demo round its states. Without motion it rests on [rest].
-class _Loop extends StatefulWidget {
-  const _Loop({required this.steps, required this.rest, required this.builder});
-
-  final int steps, rest;
-  final Widget Function(int step) builder;
-
-  @override
-  State<_Loop> createState() => _LoopState();
-}
-
-class _LoopState extends State<_Loop> {
-  Timer? _timer;
-  int _step = 0;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _timer?.cancel();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _step = widget.rest;
-    } else {
-      _timer = Timer.periodic(const Duration(milliseconds: 1600),
-          (_) => setState(() => _step = (_step + 1) % widget.steps));
-    }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_step);
-}
-
-/// The stage a demo card sits on.
-class _Stage extends StatelessWidget {
-  const _Stage({required this.card, this.done});
-
-  final Widget card;
-
-  /// Pops up under the card when something has been done.
-  final String? done;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final still = MediaQuery.disableAnimationsOf(context);
-    final text = done;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 28, 12, 12),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: Column(
-        children: [
-          // A picture of the app, not a control.
-          IgnorePointer(
-            child: ExcludeSemantics(
-              child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24), child: card),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(36),
-            child: AnimatedSwitcher(
-              duration:
-                  still ? Duration.zero : const Duration(milliseconds: 380),
-              switchInCurve: Curves.easeOutBack,
-              switchOutCurve: Curves.easeIn,
-              transitionBuilder: (child, t) => ScaleTransition(
-                scale: Tween(begin: 0.6, end: 1.0).animate(t),
-                child: FadeTransition(opacity: t, child: child),
+    final small = theme.textTheme.bodySmall
+        ?.copyWith(fontSize: 13, color: cs.onSurfaceVariant);
+    final dot = Text('  ·  ', style: small);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+            header: true, child: Text(l10n.welcomeHeadline, style: title)),
+        const SizedBox(height: 10),
+        BalancedText(l10n.welcomeAccess,
+            style: theme.textTheme.bodyLarge
+                ?.copyWith(height: 1.45, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Row(children: [
+            Text(l10n.welcomeFreeTitle, style: small),
+            dot,
+            InkWell(
+              onTap: () => launchUrl(
+                  Uri.parse('https://github.com/sklndev/Service-Keeper'),
+                  mode: LaunchMode.externalApplication),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(l10n.welcomeSourceTitle,
+                    style: small?.copyWith(
+                        color: cs.primary, fontWeight: FontWeight.w600)),
               ),
-              child: text == null
-                  ? const SizedBox.shrink()
-                  : Container(
-                      key: ValueKey(text),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: ShapeDecoration(
-                          color: cs.primary, shape: const StadiumBorder()),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.check, size: 18, color: cs.onPrimary),
-                            const SizedBox(width: 6),
-                            Text(text,
-                                style: TextStyle(
-                                    color: cs.onPrimary,
-                                    fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      ),
-                    ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-AppGroupCard _demo({
-  required String name,
-  required String subtitle,
-  required Color stripe,
-  bool bad = false,
-}) =>
-    AppGroupCard(
-      expanded: false,
-      onToggleExpanded: () {},
-      packageName: 'demo.${name.split(' ').first}',
-      appName: name,
-      subtitle: subtitle,
-      statusColor: stripe,
-      hasIssue: bad,
-    );
-
-class _KeepRunning extends StatelessWidget {
-  const _KeepRunning();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final cs = Theme.of(context).colorScheme;
-    return _Page(
-      children: [
-        // Running, then stopped, then brought back.
-        _Loop(
-          steps: 3,
-          rest: 2,
-          builder: (step) => _Stage(
-            card: _demo(
-              name: 'Family Locator',
-              subtitle:
-                  step == 1 ? l10n.cardStopped(2, 1) : l10n.cardRunning(2),
-              stripe: step == 1 ? cs.error : cs.primary,
-              bad: step == 1,
-            ),
-            done: step == 2 ? l10n.onboardRestarted : null,
-          ),
+            dot,
+            Text(l10n.welcomeTrackingTitle, style: small),
+            dot,
+            Text(l10n.welcomeDeviceTitle, style: small),
+          ]),
         ),
-        _Title(l10n.welcomeRunningTitle, l10n.onboardRunBody),
-        PlainRun([
-          for (final (icon, text) in [
-            (Icons.bolt, l10n.onboardRunLive),
-            (Icons.restart_alt, l10n.onboardRunWhole),
-            (Icons.schedule, l10n.onboardRunPeriodic),
-          ])
-            ListTile(leading: Icon(icon, color: cs.primary), title: Text(text)),
-        ]),
       ],
     );
   }
 }
 
-class _KeepAccess extends StatelessWidget {
-  const _KeepAccess();
+/// What each mode does, learned by throwing the app off the dial.
+class _TryIt extends StatelessWidget {
+  const _TryIt({
+    required this.title,
+    required this.mode,
+    required this.gone,
+    required this.tried,
+    required this.onMode,
+  });
+
+  final TextStyle title;
+  final int mode;
+  final bool gone, tried;
+  final ValueChanged<int> onMode;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final cs = Theme.of(context).colorScheme;
-    return _Page(
-      children: [
-        // On, then switched off by Android, then put back.
-        _Loop(
-          steps: 3,
-          rest: 2,
-          builder: (step) => _Stage(
-            card: _demo(
-              name: 'Macro Pad',
-              subtitle: step == 1 ? l10n.accessRevoked : l10n.accessOn,
-              stripe: step == 1 ? cs.error : cs.primary,
-              bad: step == 1,
-            ),
-            done: step == 2 ? l10n.onboardRestored : null,
-          ),
-        ),
-        _Title(l10n.onboardAccessTitle, l10n.onboardAccessBody),
-        PlainRun([
-          for (final (icon, title, body) in [
-            (
-              Icons.accessibility_new,
-              l10n.accessibility,
-              l10n.welcomeAccessibilityBody
-            ),
-            (
-              Icons.notifications,
-              l10n.notifications,
-              l10n.welcomeNotificationBody
-            ),
-          ])
-            ListTile(
-              leading: Icon(icon, color: cs.primary),
-              title: Text(title),
-              subtitle: Text(body),
-            ),
-        ]),
-      ],
-    );
-  }
-}
-
-class _Modes extends StatefulWidget {
-  const _Modes();
-
-  @override
-  State<_Modes> createState() => _ModesState();
-}
-
-class _ModesState extends State<_Modes> with AutomaticKeepAliveClientMixin {
-  int _mode = 2;
-
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    final options = [
-      (Icons.block_outlined, l10n.off, l10n.onboardModeOff),
-      (Icons.visibility, l10n.monitor, l10n.onboardModeMonitor),
-      (Icons.campaign_outlined, l10n.notify, l10n.onboardModeNotify),
-    ];
-    final (icon, name, body) = options[_mode];
+    final still = MediaQuery.disableAnimationsOf(context);
+    final words = gone && mode == 0
+        ? l10n.onboardGone
+        : tried
+            ? l10n.onboardBack
+            : l10n.onboardSwipe;
 
-    return _Page(
+    Widget swap(String text, TextStyle? style) => AnimatedSwitcher(
+          duration: Duration(milliseconds: still ? 0 : 260),
+          switchInCurve: const Interval(0.4, 1, curve: settleCurve),
+          switchOutCurve: const Interval(0.6, 1),
+          layoutBuilder: (now, before) => Stack(
+              alignment: AlignmentDirectional.topStart,
+              children: [...before, if (now != null) now]),
+          child: Text(text, key: ValueKey(text), style: style),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Title(l10n.onboardModeTitle, l10n.onboardModeBody),
+        Semantics(header: true, liveRegion: true, child: swap(words, title)),
+        const SizedBox(height: 18),
         ConnectedChoice(
-          value: _mode,
-          options: [for (final o in options) (o.$1, o.$2)],
-          onChanged: (mode) {
-            Haptics.tick();
-            setState(() => _mode = mode);
-          },
+          value: mode,
+          options: [
+            (Icons.block_outlined, l10n.off),
+            (Icons.visibility, l10n.monitor),
+            (Icons.campaign_outlined, l10n.notify),
+          ],
+          onChanged: onMode,
         ),
-        const SizedBox(height: 12),
-        PlainRun([
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            switchInCurve: const Interval(0.4, 1),
-            switchOutCurve: const Interval(0.6, 1),
-            child: ListTile(
-              key: ValueKey(_mode),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              leading: _Badge(icon),
-              title: Text(name,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
-              subtitle: Text(body),
-            ),
-          ),
-        ]),
+        const SizedBox(height: 14),
+        swap(
+          [
+            l10n.onboardModeOff,
+            l10n.onboardModeMonitor,
+            l10n.onboardModeNotify
+          ][mode],
+          theme.textTheme.bodyLarge?.copyWith(
+              height: 1.45, color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 16),
       ],
     );
   }
 }
 
 class _Permissions extends StatefulWidget {
-  const _Permissions({required this.onReady});
+  const _Permissions({required this.title, required this.onReady});
 
+  final TextStyle title;
   final ValueChanged<bool> onReady;
 
   @override
@@ -711,7 +878,9 @@ class _PermissionsState extends State<_Permissions>
     with WidgetsBindingObserver {
   final _shizuku = ShizukuService();
   final _system = SystemService();
+  static const _shizukuApp = 'moe.shizuku.privileged.api';
   ShizukuStatus? _status;
+  bool _installed = false;
   bool _battery = false;
   bool _notifications = false;
 
@@ -738,9 +907,13 @@ class _PermissionsState extends State<_Permissions>
     final status = await _shizuku.checkStatus();
     final battery = await _system.isBatteryOptimizationExempt();
     final notifications = await _system.isNotificationPermissionGranted();
+    final installed = status == ShizukuStatus.ready ||
+        status == ShizukuStatus.permissionDenied ||
+        await AppInfoService().getAppName(_shizukuApp) != null;
     if (!mounted) return;
     setState(() {
       _status = status;
+      _installed = installed;
       _battery = battery;
       _notifications = notifications;
     });
@@ -750,36 +923,67 @@ class _PermissionsState extends State<_Permissions>
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final shizuku = _status == ShizukuStatus.ready;
 
     Widget row(IconData icon, String title, String body, bool granted,
-            Future<void> Function() grant) =>
+            Future<void> Function() grant,
+            [String? label]) =>
         ListTile(
-          contentPadding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-          leading: _Badge(granted ? Icons.check : icon, size: 40),
+          contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration:
+                ShapeDecoration(color: cs.primaryContainer, shape: cookieShape),
+            child: Icon(granted ? Icons.check : icon,
+                size: 20, color: cs.onPrimaryContainer),
+          ),
           title:
               Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(body),
+          subtitle: BalancedText(body),
           trailing: granted
               ? Text(l10n.onboardAllowed,
                   style:
                       TextStyle(color: cs.primary, fontWeight: FontWeight.w600))
-              : FilledButton.tonal(
+              : FilledButton(
                   onPressed: () async {
                     await grant();
                     await _check();
                   },
-                  child: Text(l10n.onboardAllow),
+                  child: Text(label ?? l10n.onboardAllow),
                 ),
         );
 
-    return _Page(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Title(l10n.onboardPermTitle, l10n.onboardPermBody),
+        Semantics(
+            header: true,
+            child: Text(l10n.onboardPermTitle, style: widget.title)),
+        const SizedBox(height: 6),
+        Text(l10n.onboardPermBody,
+            style: theme.textTheme.bodyLarge
+                ?.copyWith(height: 1.45, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 16),
         PlainRun([
           row(Icons.bolt, 'Shizuku', l10n.onboardPermShizuku, shizuku,
-              () => _shizuku.requestPermission()),
+              () async {
+            if (!_installed) {
+              await launchUrl(Uri.parse('https://shizuku.rikka.app/download/'),
+                  mode: LaunchMode.externalApplication);
+            } else if (_status == ShizukuStatus.permissionDenied) {
+              await _shizuku.requestPermission();
+            } else {
+              await _system.openApp(_shizukuApp);
+            }
+          },
+              !_installed
+                  ? l10n.onboardGet
+                  : _status == ShizukuStatus.permissionDenied
+                      ? null
+                      : l10n.onboardOpen),
           row(
               Icons.battery_charging_full,
               l10n.onboardPermBatteryTitle,
@@ -793,23 +997,17 @@ class _PermissionsState extends State<_Permissions>
               _notifications,
               () => _system.requestNotificationPermission()),
         ]),
-        if (_status != null && !shizuku) ...[
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.info_outline, size: 18, color: cs.onSurfaceVariant),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(l10n.onboardShizukuHint,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodySmall
-                        ?.copyWith(color: cs.onSurfaceVariant)),
-              ),
-            ],
+        if (_status != null &&
+            _status != ShizukuStatus.permissionDenied &&
+            !shizuku)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: BalancedText(
+                _installed ? l10n.onboardStartHint : l10n.onboardGetHint,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(fontSize: 13, color: cs.onSurfaceVariant)),
           ),
-        ],
+        const SizedBox(height: 16),
       ],
     );
   }

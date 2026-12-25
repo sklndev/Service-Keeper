@@ -17,6 +17,8 @@ class DialShape {
     required this.lineMid,
     required this.lineWidth,
     required this.t,
+    this.zoom = 1,
+    this.focus = 0.5,
   });
 
   final DateTime now;
@@ -32,6 +34,20 @@ class DialShape {
   final double lineWidth;
   final double t;
 
+  /// How many times the line is stretched, and the age in its middle. The ring
+  /// always shows the whole day.
+  final double zoom, focus;
+
+  late final double _line = ((t - 0.85) / 0.15).clamp(0.0, 1.0);
+  late final double stretch = lerpDouble(1, zoom, _line)!;
+  late final double _middle = lerpDouble(0.5, focus, _line)!;
+
+  /// How much of a tick shows, since a stretched line runs past its ends.
+  double inView(Offset foot) => stretch <= 1
+      ? 1
+      : ((lineWidth / 2 + 6 - (foot.dx - lineMid.dx).abs()) / 14)
+          .clamp(0.0, 1.0);
+
   late final int _nowSlot = clockSlot(now);
 
   /// How far the ring has opened out. It leads the scroll, so the ring stays
@@ -41,9 +57,8 @@ class DialShape {
 
   /// The ring turns first, so it opens at the bottom.
   late final double _turn = () {
-    final middle =
-        (((_nowSlot + 1) / clockSlotCount) * 2 * math.pi + math.pi) %
-            (2 * math.pi);
+    final middle = (((_nowSlot + 1) / clockSlotCount) * 2 * math.pi + math.pi) %
+        (2 * math.pi);
     final wrapped = middle > math.pi ? middle - 2 * math.pi : middle;
     final done =
         Curves.easeInOut.transform((t / 0.4).clamp(0.0, 1.0).toDouble());
@@ -63,7 +78,7 @@ class DialShape {
     final length = lerpDouble(2 * math.pi * radius, lineWidth, k)!;
     // The top of the ring becomes the middle of the line.
     final apex = Offset.lerp(center - Offset(0, radius), lineMid, k)!;
-    final along = age - 0.5;
+    final along = (age - _middle) * stretch;
     if (span < 0.001) {
       return (apex + Offset(length * along, 0), const Offset(0, -1));
     }

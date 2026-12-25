@@ -313,6 +313,14 @@ List<Widget> lookRows(BuildContext context, Look look,
         value: look.mutedCards,
         onChanged: (v) => saveLook(look.copyWith(mutedCards: v)),
       ),
+    if (colorfulCardsNotifier.value)
+      SettingSwitch(
+        icon: Icons.gradient,
+        title: l10n.lookFade,
+        note: l10n.lookFadeNote,
+        value: look.fadeCards,
+        onChanged: (v) => saveLook(look.copyWith(fadeCards: v)),
+      ),
     SettingChoice<AppFont>(
       icon: Icons.font_download_outlined,
       title: l10n.lookFont,

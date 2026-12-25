@@ -247,3 +247,79 @@ Tested on the phone with two throwaway apps whose services only start with the a
 - Also checked: dark mode, media playing, screen off and locked. Behind the lock there is no countdown and the app is relaunched straight away.
 - Fixed: switching between light and dark threw the user back to the home page. The activity had no `configChanges`.
 - Fixed: uninstalling a monitored app led to a countdown to open it.
+
+# Pass 3, 2026-12-25 evening: one watch, from launch to home
+
+Branch `feature/watch-redesign`, on top of a9ffb3c. Nothing here is committed yet.
+
+## Checklist
+
+- [x] Explore: three onboarding directions rendered (`directions3.jpg`)
+- [x] System: tokens moved into the theme (`titleStyle`, `dangerButton`, letter spacing)
+- [x] Assets: the logo traced into `KeeperMark`, no pictures needed
+- [x] Polish
+- [x] Verify
+- [x] Critique, one round
+- [x] Final pass
+
+## Onboarding
+
+- **A, swipe it away:** an app is thrown off the dial and comes back, leaving a mark. **Picked.**
+- **B, while you slept:** one night told by a dial larger than the screen. The best still, but it is only watched, and its story is invented.
+- **C, one page:** a statement, the timeline, three permissions. Fast, but never shows what the app does. Its headline went into A.
+- Five pages became three. The dial never leaves the screen. On the last page it sleeps until Shizuku is allowed, where the Services tab has it.
+- Off, Monitor and Notify are learned by what happens to the app.
+- **Shaun's call:** the dial replaces the shield picture asked for on 2026-12-23. The file is still in `lib/assets`, only not shipped.
+
+## Launch
+
+- The splash loads the app behind it and shrinks into the dial: 1.45 s, was 2.4 s and then a cut.
+
+| Motion | Purpose | Principle | Timing |
+|---|---|---|---|
+| Logo's switch goes on | feedback | anticipation | 240 ms |
+| Teal page shrinks into the dial | continuity | staging, arcs | 500 ms, ease in-out |
+| App follows the finger, then its speed | feedback | follow-through | spring 60, damping 1 |
+| App comes back | explanation | exaggeration, overlapping action | spring 200, damping 0.5, as the nav bar |
+| Hop until touched | explanation | anticipation | three times, 13 dp |
+| "Stopped" fades with the app's distance | state | secondary action | linked to the finger |
+
+Later: the red tint on the dial's last hours went (it read as downtime), and a light circles while a thrown app is being looked for.
+
+## Also changed
+
+- History groups events into stories. Tap one for every step.
+- From 720 dp wide: dial or verdict and navigation left, list right. Tablets get the day as a log under the dial.
+- Badges sit off the icons. Notifications use the logo (`ic_stat_keeper.xml`).
+
+## Critic, pass 3
+
+Fresh critic: Innovation 7, Interaction 6, Visuals 7, average 6.7. Scored before these fixes and not rescored.
+
+Fixed: a revoked app is red in the list too, with a Fix button. Stopped cards have Restart. The readout gives the exact time. Failures have a dot as well as a colour. Hours sit on their ticks. Shizuku setup goes get, open, allow. Shizuku missing is shown in red. History counts tries.
+
+## Open
+
+- The dial shows repairs, not how long something was down.
+- No home screen widget.
+- Adding an app still means picking a service.
+- Wide History and Accessibility leave space unused.
+- Hour numerals go at large text sizes.
+- Not run on a phone: throw, haptics, splash, TalkBack.
+
+## Shaun's feedback from the phone, 2026-12-25 evening
+
+- **Splash was boring.** Now a watch being wound: the hand goes round once and drops the day's ticks into place, throws the logo's switch, and a ripple runs through the ticks. The ring then lands on the real dial. 1.68 s.
+- **The line ignored touches,** because the tabs took them first. It now claims a sideways drag after 7 px. A tap shows its answer for 4 s, on the ring too.
+- **Zoom:** 1, 2, 4 and 8 times. Stretched, a drag moves the line and a tap reads it. It heads for the tapped time, or else the latest hours.
+- **Restarts and failed become cards** as the ring opens. They part first and then grow, so they never cross. Both open History. "All running" stays the title, since a card would repeat it.
+- The pinned header is 44 dp taller for this.
+
+## Second round of feedback, 2026-12-25 evening
+
+- **Splash:** up to eight of the user's own apps spring out from behind the logo, turn slowly round it, and fly to their cards. 1.9 s. An app without a visible card goes into the dial.
+- **Cards rise into place** one after another (`Arrive`), 55 ms apart, once.
+- **Fade open cards:** setting under coloured cards, off by default.
+- **Selected mode on a coloured card** is a deep or pale shade of the app's colour (`AppGroupCard.accentOn`). It was plain black or white.
+- **New access** (`NewAccess.kt`): asks whether to watch an app once it is *given* accessibility or notification access, not at install. Watched access is put back when missing, so a yes at install would grant it for the user. Asked once per app and kind, again after a reinstall. Setting: Ask about new access.
+- Fixed: access switched off here was watched again the next time the list loaded. Only the very first start adopts what it finds.

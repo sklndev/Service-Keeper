@@ -44,4 +44,10 @@
     <string name="update_available_text">打开设置进行安装</string>
     <string name="relaunch_snooze_chip">%1$d 分钟</string>
     <string name="relaunch_snooze_for">推迟 %1$d 分钟</string>
+    <string name="new_access_channel">新的权限</string>
+    <string name="new_access_accessibility">%1$s 已获得无障碍权限</string>
+    <string name="new_access_notifications">%1$s 已获得通知读取权限</string>
+    <string name="new_access_text">如果 Android 将其关闭，是否自动重新开启？</string>
+    <string name="new_access_watch">监控</string>
+    <string name="new_access_ignore">不用</string>
 </resources>

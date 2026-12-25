@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import '../app_settings_notifier.dart';
+import '../look.dart';
+import '../theme.dart';
 import '../l10n/l10n.dart';
 import '../models/audit_event.dart';
 import '../models/monitored_service.dart';
@@ -10,6 +14,7 @@ import '../services/app_info_service.dart';
 import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/expressive_loader.dart';
+import '../widgets/panes.dart';
 import '../widgets/run_card.dart';
 import '../widgets/surfaces.dart';
 import '../widgets/watch_dial.dart';
@@ -21,6 +26,34 @@ int calendarDaysBetween(DateTime from, DateTime to) =>
     DateTime.utc(to.year, to.month, to.day)
         .difference(DateTime.utc(from.year, from.month, from.day))
         .inDays;
+
+const _restartKinds = {
+  AuditEventType.detectedStopped,
+  AuditEventType.restartAttempted,
+  AuditEventType.restartSuccess,
+  AuditEventType.restartFailed,
+};
+
+/// Puts together what belongs to one story: an app's services stopping, being
+/// tried and coming back within minutes, or the same change made to several.
+/// [events] and the groups are newest first.
+@visibleForTesting
+List<List<AuditEvent>> eventStories(List<AuditEvent> events) {
+  final stories = <List<AuditEvent>>[];
+  for (final e in events) {
+    final after = stories.isEmpty ? null : stories.last.last;
+    if (after != null &&
+        after.packageName == e.packageName &&
+        (after.eventType == e.eventType ||
+            _restartKinds.containsAll([after.eventType, e.eventType])) &&
+        after.timestamp.difference(e.timestamp).inMinutes < 5) {
+      stories.last.add(e);
+    } else {
+      stories.add([e]);
+    }
+  }
+  return stories;
+}
 
 enum AuditCategory { service, accessibility, notification }
 
@@ -96,6 +129,12 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
   List<KeeperGap> _gaps = [];
   final _names = <String, String>{};
 
+  /// Filled as rows scroll in, when the list is about several apps.
+  final _icons = <String, Uint8List?>{};
+
+  /// Stories opened to show every step.
+  final _open = <AuditEvent>{};
+
   /// Filled while coloured cards are on.
   final _colors = <String, Color>{};
 
@@ -162,63 +201,65 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
         if (_matchesFilter(e) && (at == null || clockSlot(e.timestamp) == at)) e
     ];
 
+    final stories = eventStories(shown);
+    final chips = SliverToBoxAdapter(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(
+          spacing: 8,
+          children: [
+            _filterChip(AuditFilter.all, l10n.all),
+            _filterChip(AuditFilter.restarts, l10n.restarts),
+            _filterChip(AuditFilter.settings, l10n.settings),
+            _filterChip(AuditFilter.notifications, l10n.notifications),
+            _filterChip(AuditFilter.lifecycle, l10n.lifecycle),
+          ],
+        ),
+      ),
+    );
+    final list = shown.isEmpty
+        ? SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                _events.isEmpty
+                    ? l10n.noEventsRecordedYet
+                    : day.isEmpty || at != null
+                        ? l10n.historyQuiet
+                        : l10n.noEventsMatchThisFilter,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: cs.onSurfaceVariant),
+              ),
+            ),
+          )
+        : SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+                12, 0, 12, MediaQuery.paddingOf(context).bottom + 24),
+            sliver: SliverList.builder(
+              itemCount: stories.length,
+              itemBuilder: (_, i) => _story(stories, i),
+            ),
+          );
+    final wide = Panes.fit(context);
+
     return WashPage(
+      maxWidth: 1200,
       child: Scaffold(
         appBar: AppBar(title: Text(_title)),
         body: _loading
             ? const Center(child: ExpressiveLoader(size: 48))
-            : CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(child: _dial(context, day, until)),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        children: [
-                          _filterChip(AuditFilter.all, l10n.all),
-                          _filterChip(AuditFilter.restarts, l10n.restarts),
-                          _filterChip(AuditFilter.settings, l10n.settings),
-                          _filterChip(
-                              AuditFilter.notifications, l10n.notifications),
-                          _filterChip(AuditFilter.lifecycle, l10n.lifecycle),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (shown.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text(
-                          _events.isEmpty
-                              ? l10n.noEventsRecordedYet
-                              : day.isEmpty || at != null
-                                  ? l10n.historyQuiet
-                                  : l10n.noEventsMatchThisFilter,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: cs.onSurfaceVariant),
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                          12, 0, 12, MediaQuery.paddingOf(context).bottom + 24),
-                      sliver: SliverList.separated(
-                        itemCount: shown.length,
-                        separatorBuilder: (_, __) =>
-                            SizedBox(height: Surfaces.of(context).gap),
-                        itemBuilder: (_, i) => RunCard(
-                          first: i == 0,
-                          last: i == shown.length - 1,
-                          child: _buildEventTile(shown[i]),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            : wide
+                ? Panes(
+                    left: SingleChildScrollView(
+                        child: _dial(context, day, until)),
+                    right: CustomScrollView(slivers: [chips, list]),
+                  )
+                : CustomScrollView(slivers: [
+                    SliverToBoxAdapter(child: _dial(context, day, until)),
+                    chips,
+                    list,
+                  ]),
       ),
     );
   }
@@ -239,8 +280,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     final at = _scrub;
     final title = at == null
         ? '$done'
-        : '${'${at ~/ 4}'.padLeft(2, '0')}:'
-            '${'${at % 4 * 15}'.padLeft(2, '0')}';
+        : clockTime(DateTime(2000, 1, 1, at ~/ 4, at % 4 * 15));
     final note = at == null
         ? [
             l10n.historyRestarts(done),
@@ -304,13 +344,8 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(title,
-                                  style: theme.textTheme.displaySmall?.copyWith(
-                                    letterSpacing: -1,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures()
-                                    ],
-                                  )),
+                                  style: titleStyle(
+                                      theme.textTheme, cs.onSurface, 40)),
                               Text(note,
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodySmall
@@ -408,51 +443,217 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     };
   }
 
-  Widget _buildEventTile(AuditEvent e) {
+  /// What became of the services in a story, and whether it went wrong.
+  (String, bool) _outcome(List<AuditEvent> story) {
+    final l10n = context.l10n;
+    // Services, because one may need several tries.
+    int count(AuditEventType type) => {
+          for (final e in story)
+            if (e.eventType == type) e.serviceClass
+        }.length;
+    final back = count(AuditEventType.restartSuccess);
+    final failed = count(AuditEventType.restartFailed);
+    final names = {for (final e in story) e.displayLabel};
+    final service = widget._serviceClass == null && names.length == 1
+        ? ' · ${names.first}'
+        : '';
+    final times =
+        story.where((e) => e.eventType == AuditEventType.restartSuccess).length;
+    if (back + failed < 2) {
+      final newest = story.firstWhere(
+          (e) =>
+              e.eventType == AuditEventType.restartSuccess ||
+              e.eventType == AuditEventType.restartFailed,
+          orElse: () => story.first);
+      final often = times > 1 ? ' ×$times' : '';
+      return ('${_eventLabel(newest.eventType)}$service$often', failed > 0);
+    }
+    return (
+      [
+        if (back > 0) l10n.historyBack(back),
+        if (failed > 0) l10n.watchFailed(failed),
+      ].join(' · '),
+      failed > 0
+    );
+  }
+
+  Widget _story(List<List<AuditEvent>> stories, int i) {
+    final story = stories[i];
+    final e = story.first;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final (outcome, bad) = _outcome(story);
+    final everyApp = widget._packageName == null;
+    final open = _open.contains(e);
+    final still = MediaQuery.disableAnimationsOf(context);
+    // The day changes at midnight, which is not where this list starts.
+    bool crosses(int i) =>
+        i > 0 &&
+        calendarDaysBetween(
+                stories[i].first.timestamp, stories[i - 1].first.timestamp) >
+            0;
+    final next = i + 1 < stories.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (crosses(i))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+            child: Text(_dayOf(e.timestamp),
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(fontSize: 13, color: cs.onSurfaceVariant)),
+          )
+        else if (i > 0)
+          SizedBox(height: Surfaces.of(context).gap),
+        RunCard(
+          first: i == 0 || crosses(i),
+          last: !next || crosses(i + 1),
+          child: Semantics(
+            expanded: open,
+            child: InkWell(
+              onTap: () => setState(() {
+                if (!_open.remove(e)) _open.add(e);
+              }),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: everyApp ? _appIcon(e.packageName) : _mark(story),
+                    title: Text(
+                      everyApp
+                          ? _names[e.packageName] ?? e.packageName
+                          : outcome,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 15,
+                          fontWeight: Surfaces.of(context).titleWeight,
+                          color: bad && !everyApp ? cs.error : null),
+                    ),
+                    subtitle: !everyApp
+                        ? null
+                        : Text(
+                            outcome,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: bad ? FontWeight.w600 : null,
+                                color: bad ? cs.error : cs.onSurfaceVariant),
+                          ),
+                    trailing: Text(
+                      clockTime(e.timestamp),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 13,
+                        color: cs.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: Duration(milliseconds: still ? 0 : 260),
+                    curve: settleCurve,
+                    alignment: Alignment.topCenter,
+                    child: open
+                        ? _steps(story)
+                        : const SizedBox(width: double.infinity),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Every step of a story, oldest first, as it happened.
+  Widget _steps(List<AuditEvent> story) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final (icon, color) = _iconAndColor(e.eventType, cs);
-    final fallback = e.eventType == AuditEventType.restartSuccess &&
-        (e.notes ?? '').toLowerCase().contains('broadcast fallback');
     final small = theme.textTheme.bodySmall
-        ?.copyWith(fontSize: 12, color: cs.onSurfaceVariant);
-    const quiet = {
-      AuditEventType.detectedStopped,
-      AuditEventType.added,
-      AuditEventType.removed,
-      AuditEventType.enabled,
-      AuditEventType.disabled,
-    };
-    final notes = quiet.contains(e.eventType) ? '' : e.notes ?? '';
-
-    return ListTile(
-      leading: Icon(icon, color: color),
-      title: Text(_eventLabel(e.eventType),
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(fontWeight: FontWeight.w600)),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        ?.copyWith(color: cs.onSurfaceVariant, height: 1.4);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
         children: [
-          Text(
-              [
-                if (widget._packageName == null)
-                  _names[e.packageName] ?? e.packageName,
-                if (widget._serviceClass == null) e.displayLabel,
-                _formatTs(e.timestamp),
-                if (e.trigger != null)
-                  e.trigger == AuditTrigger.automatic ? l10n.auto : l10n.manual,
-                if (fallback) l10n.fallback,
-              ].join(' · '),
-              style: small),
-          if (notes.isNotEmpty)
-            Text(notes,
-                style: small?.copyWith(
-                    color: e.eventType == AuditEventType.restartFailed
-                        ? cs.error
-                        : null)),
+          for (final e in story.reversed)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: MediaQuery.textScalerOf(context).scale(56),
+                    child: Text(
+                      '${clockTime(e.timestamp)}:'
+                      '${'${e.timestamp.second}'.padLeft(2, '0')}',
+                      style: small?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()]),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(
+                          text: _eventLabel(e.eventType),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: e.eventType == AuditEventType.restartFailed
+                                  ? cs.error
+                                  : cs.onSurface),
+                        ),
+                        TextSpan(
+                          text: [
+                            '',
+                            e.displayLabel,
+                            if (e.trigger != null)
+                              e.trigger == AuditTrigger.automatic
+                                  ? l10n.auto
+                                  : l10n.manual,
+                          ].join(' · '),
+                        ),
+                        if ((e.notes ?? '').isNotEmpty)
+                          TextSpan(text: '\n${e.notes}'),
+                      ]),
+                      style: small,
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
+    );
+  }
+
+  Widget _mark(List<AuditEvent> story) {
+    final (_, bad) = _outcome(story);
+    final (icon, color) = _iconAndColor(
+        bad ? AuditEventType.restartFailed : story.first.eventType,
+        Theme.of(context).colorScheme);
+    return Icon(icon, color: color);
+  }
+
+  Widget _appIcon(String packageName) {
+    if (!_icons.containsKey(packageName)) {
+      _icons[packageName] = null;
+      AppInfoService().getAppIcon(packageName).then((icon) {
+        if (mounted && icon != null) setState(() => _icons[packageName] = icon);
+      });
+    }
+    final icon = _icons[packageName];
+    final cs = Theme.of(context).colorScheme;
+    final name = _names[packageName] ?? packageName;
+    return CircleAvatar(
+      radius: 20,
+      backgroundImage: icon == null ? null : MemoryImage(icon),
+      backgroundColor:
+          icon == null ? cs.surfaceContainerHighest : Colors.transparent,
+      child: icon != null || name.isEmpty
+          ? null
+          : Text(name.characters.first.toUpperCase(),
+              style: TextStyle(color: cs.onSurfaceVariant)),
     );
   }
 
@@ -490,12 +691,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
           ),
       };
 
-  String _formatTs(DateTime dt) {
-    final days = calendarDaysBetween(dt, DateTime.now());
-    final time =
-        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-    if (days == 0) return context.l10n.today((time).toString());
-    if (days == 1) return context.l10n.yesterday((time).toString());
-    return '${dt.day}/${dt.month}/${dt.year} $time';
-  }
+  String _dayOf(DateTime day) => calendarDaysBetween(day, DateTime.now()) == 1
+      ? context.l10n.historyYesterday
+      : MaterialLocalizations.of(context).formatMediumDate(day);
 }

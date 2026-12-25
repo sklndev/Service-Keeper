@@ -221,14 +221,31 @@ class _NavItemState extends State<_NavItem>
 
   Widget _icon(double t) {
     final d = widget.destination;
-    return Badge.count(
-      count: d.badge,
-      isLabelVisible: d.badge > 0,
-      child: Icon(
-        widget.selected ? (d.selectedIcon ?? d.icon) : d.icon,
-        size: 24,
-        color: Color.lerp(widget.ink, widget.activeInk, t),
-      ),
+    return Icon(
+      widget.selected ? (d.selectedIcon ?? d.icon) : d.icon,
+      size: 24,
+      color: Color.lerp(widget.ink, widget.activeInk, t),
+    );
+  }
+
+  /// The count sits off the icon's shoulder, so both can be read. Outside the
+  /// tab's own clip, which would cut it.
+  Widget _badged(Widget tab, {required double start, required double top}) {
+    final count = widget.destination.badge;
+    if (count == 0) return tab;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        tab,
+        PositionedDirectional(
+          start: start,
+          top: top,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.2,
+            child: Badge.count(count: count),
+          ),
+        ),
+      ],
     );
   }
 
@@ -245,11 +262,15 @@ class _NavItemState extends State<_NavItem>
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final extra = painter.width + 20;
+    // Room between the count and the name.
+    final apart = widget.destination.badge > 0 ? 14.0 : 8.0;
+    final extra = painter.width + 12 + apart;
     painter.dispose();
     final width = (48 + extra * v).clamp(30.0, double.infinity);
 
-    return Container(
+    // Centred while closed, even as the tab squeezes.
+    final start = (width < 48 ? (width - 24) / 2 : 12) + 2 * t;
+    final tab = Container(
       width: width,
       height: 48,
       clipBehavior: Clip.antiAlias,
@@ -263,14 +284,12 @@ class _NavItemState extends State<_NavItem>
         alignment: AlignmentDirectional.centerStart,
         maxWidth: double.infinity,
         child: Padding(
-          // Centred while closed, even as the tab squeezes.
-          padding: EdgeInsetsDirectional.only(
-              start: (width < 48 ? (width - 24) / 2 : 12) + 2 * t),
+          padding: EdgeInsetsDirectional.only(start: start),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _icon(t),
-              const SizedBox(width: 8),
+              SizedBox(width: apart),
               Opacity(
                   opacity: t,
                   child: Text(widget.destination.label,
@@ -280,12 +299,13 @@ class _NavItemState extends State<_NavItem>
         ),
       ),
     );
+    return _badged(tab, start: start + 17, top: 2);
   }
 
   Widget _stacked(BuildContext context) {
     final v = _open.value;
     final t = v.clamp(0.0, 1.0);
-    return Container(
+    final tab = Container(
       width: 92,
       height: 52,
       decoration: !widget.whole
@@ -325,5 +345,6 @@ class _NavItemState extends State<_NavItem>
         ],
       ),
     );
+    return _badged(tab, start: 51, top: 0);
   }
 }

@@ -11,6 +11,9 @@ import '../models/keeper_gap.dart';
 import '../models/monitored_service.dart';
 import '../models/watch_summary.dart';
 import '../services/shizuku_service.dart';
+import '../theme.dart';
+import 'balanced_text.dart';
+import 'surfaces.dart';
 import 'wash.dart';
 import 'watch_dial.dart';
 
@@ -44,6 +47,15 @@ class WatchHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(WatchHeaderDelegate old) => true;
 }
 
+/// How far the timeline is stretched and the age in its middle. [moving] while a
+/// finger has hold of it.
+typedef TimelineView = ({double zoom, double focus, bool moving});
+
+TimelineView _within(double zoom, double focus, {bool moving = false}) {
+  final edge = 0.5 / zoom;
+  return (zoom: zoom, focus: focus.clamp(edge, 1 - edge), moving: moving);
+}
+
 /// The top of the Services screen: is everything running, the day's restarts,
 /// and the one thing to do about it. At [t] 0 the words sit inside the 24-hour
 /// ring. At 1 they are the screen's title, above the same day as a timeline.
@@ -53,6 +65,7 @@ class WatchHeader extends StatelessWidget {
     required this.t,
     required this.top,
     required this.diameter,
+    this.gap = 24,
     required this.services,
     required this.restarts,
     required this.now,
@@ -65,11 +78,15 @@ class WatchHeader extends StatelessWidget {
     required this.onAdd,
     required this.onScrub,
     this.scrub,
+    this.view = (zoom: 1, focus: 0.5, moving: false),
+    this.onView,
+    this.onShowHistory,
     this.highlightApps,
     this.busy = false,
     this.loading = false,
     this.leading,
     this.revoked = 0,
+    this.revokedApps = const [],
     this.onShowRevoked,
     this.onShowFailed,
     this.gaps = const [],
@@ -89,6 +106,9 @@ class WatchHeader extends StatelessWidget {
   /// Permissions revoked elsewhere in the app, which "All running" must not
   /// paper over.
   final int revoked;
+
+  /// The names of the apps that lost them.
+  final List<String> revokedApps;
   final VoidCallback? onShowRevoked;
 
   /// Opens the history of the app whose restart failed last.
@@ -99,6 +119,9 @@ class WatchHeader extends StatelessWidget {
   /// The status bar's height.
   final double top;
   final double diameter;
+
+  /// Between the status bar and the dial.
+  final double gap;
   final List<MonitoredService> services;
   final List<AuditEvent> restarts;
   final DateTime now;
@@ -113,6 +136,11 @@ class WatchHeader extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int?> onScrub;
   final int? scrub;
+
+  /// The part of the day the timeline shows.
+  final TimelineView view;
+  final ValueChanged<TimelineView>? onView;
+  final VoidCallback? onShowHistory;
 
   /// Apps whose spikes stay lit.
   final Set<String>? highlightApps;
@@ -131,10 +159,11 @@ class WatchHeader extends StatelessWidget {
       .min(size.width * 0.7, size.height * 0.31 * textScale.clamp(1.0, 1.4))
       .clamp(188.0, 272.0);
 
-  static double expandedHeight(double top, double diameter, double textScale) =>
-      top + 24 + diameter + 40 * math.max(1.0, textScale);
+  static double expandedHeight(double top, double diameter, double textScale,
+          [double gap = 24]) =>
+      top + gap + diameter + 40 * math.max(1.0, textScale);
 
-  static double collapsedHeight(double top) => top + 112;
+  static double collapsedHeight(double top) => top + 156;
 
   String _uptime(BuildContext context, Duration d) {
     final l10n = context.l10n;
@@ -180,6 +209,10 @@ class WatchHeader extends StatelessWidget {
       }
     }
 
+    final facts = [
+      count == 0 ? l10n.watchNoRestarts : l10n.watchRestarts(count),
+      if (failed > 0) l10n.watchFailed(failed),
+    ];
     var title = '';
     String? note;
     var noteIsBad = false;
@@ -193,8 +226,10 @@ class WatchHeader extends StatelessWidget {
           _ => l10n.shizukuNotRunning,
         };
         noteIsBad = true;
-        button =
-            FilledButton(onPressed: onFixShizuku, child: Text(l10n.watchFix));
+        button = FilledButton(
+            style: dangerButton(cs),
+            onPressed: onFixShizuku,
+            child: Text(l10n.watchFix));
       case WatchState.empty:
         title = l10n.watchEmpty;
         button = FilledButton.icon(
@@ -212,19 +247,19 @@ class WatchHeader extends StatelessWidget {
             : l10n.watchAppCount(apps.length);
         noteIsBad = true;
         button = FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: cs.error, foregroundColor: cs.onError),
+            style: dangerButton(cs),
             onPressed: busy ? null : () => onRestart(stopped),
             child: Text(l10n.watchRestart));
       case WatchState.checking:
         title = loading ? '' : l10n.watchChecking;
       case WatchState.allRunning when revoked > 0:
         title = l10n.accessRevokedCount(revoked);
-        note = l10n.watchServicesFine;
-        noteIsBad = false;
+        note = revokedApps.length == 1
+            ? revokedApps.first
+            : l10n.watchAppCount(revokedApps.length);
+        noteIsBad = true;
         button = FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: cs.error, foregroundColor: cs.onError),
+            style: dangerButton(cs),
             onPressed: onShowRevoked,
             child: Text(l10n.accessFix));
       case WatchState.allRunning:
@@ -232,10 +267,7 @@ class WatchHeader extends StatelessWidget {
         title = unstartable == 0
             ? l10n.watchAllRunning
             : l10n.watchRunning(running);
-        note = [
-          count == 0 ? l10n.watchNoRestarts : l10n.watchRestarts(count),
-          if (failed > 0) l10n.watchFailed(failed),
-        ].join('\n');
+        note = facts.join('\n');
     }
     if (restarting case (final done, final total)) {
       title = l10n.restarting;
@@ -284,7 +316,11 @@ class WatchHeader extends StatelessWidget {
     final at = scrub;
     if (at != null) {
       final time = MaterialLocalizations.of(context).formatTimeOfDay(
-        TimeOfDay(hour: at ~/ 4, minute: at % 4 * 15),
+        slots[at].isEmpty
+            ? TimeOfDay(hour: at ~/ 4, minute: at % 4 * 15)
+            : TimeOfDay.fromDateTime(slots[at]
+                .map((e) => e.timestamp)
+                .reduce((a, b) => a.isAfter(b) ? a : b)),
         // The dial is a 24-hour clock, so its readout is too.
         alwaysUse24HourFormat: true,
       );
@@ -298,7 +334,7 @@ class WatchHeader extends StatelessWidget {
         if (byApp.length > 3) '+${byApp.length - 3}',
       ];
       final what = names.isEmpty ? l10n.watchNoRestartHere : names.join('\n');
-      title = t < 0.5 ? time : '$time · ${names.isEmpty ? what : names.first}';
+      title = time;
       note = what;
       noteIsBad =
           slots[at].any((e) => e.eventType == AuditEventType.restartFailed);
@@ -310,25 +346,31 @@ class WatchHeader extends StatelessWidget {
         for (final g in today) {
           final (from, to) = g.ages(now);
           if (slotAge < from - 0.006 || slotAge > to + 0.006) continue;
-          title = t < 0.5 ? time : '$time · ${l10n.keeperWasOff}';
           note = '${l10n.keeperWasOff}\n'
               '${_uptime(context, g.length)}, ${gapReason(l10n, g.reason)}';
         }
       }
     }
 
+    // In the ring these are the words under the verdict. They become cards as it
+    // opens, unless something more urgent was said there.
+    final morphs = at == null && note != null && note == facts.join('\n');
+    final answer = at == null ? null : note?.replaceAll('\n', ', ');
+
     return LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
       final radius = diameter / 2 - 30;
-      final centre = Offset(width / 2, top + 24 + diameter / 2);
-      final shape = DialShape(
-        now: now,
-        center: centre,
-        radius: radius,
-        lineMid: Offset(width / 2, top + 90),
-        lineWidth: width - 40,
-        t: t,
-      );
+      final centre = Offset(width / 2, top + gap + diameter / 2);
+      DialShape shape(Offset stretch) => DialShape(
+            now: now,
+            center: centre,
+            radius: radius,
+            lineMid: Offset(width / 2, top + 90),
+            lineWidth: width - 40,
+            t: t,
+            zoom: stretch.dx,
+            focus: stretch.dy,
+          );
       // The words leave the ring, then arrive as a title, so they never cross
       // the arc while it is opening.
       final move = t < 0.4 ? 0.0 : 1.0;
@@ -346,18 +388,7 @@ class WatchHeader extends StatelessWidget {
       final noteDy = titleDy + 28 * spread;
       final buttonDy = spread * (hasNote ? 32.0 : 24.0);
 
-      final titleStyle = theme.textTheme.headlineSmall!.copyWith(
-        fontSize: 22,
-        height: 1.15,
-        letterSpacing: -0.4,
-        color: cs.onSurface,
-        fontWeight: FontWeight.w600,
-        fontVariations: const [
-          FontVariation('opsz', 32),
-          FontVariation('wght', 640),
-        ],
-        fontFeatures: const [FontFeature.tabularFigures()],
-      );
+      final style = titleStyle(theme.textTheme, cs.onSurface);
       // Larger in the ring than as a title, so it is scaled between the two.
       const ringScale = 1.3;
       final scale = lerpDouble(ringScale, 1, move)!;
@@ -374,7 +405,7 @@ class WatchHeader extends StatelessWidget {
 
       // Ticks make way while the words are passing through the ring.
       final painter = TextPainter(
-        text: TextSpan(text: title, style: titleStyle),
+        text: TextSpan(text: title, style: style),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout();
@@ -397,8 +428,7 @@ class WatchHeader extends StatelessWidget {
       Widget swap(String key, Widget child) => AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             // The old words leave before the new ones arrive.
-            switchInCurve:
-                const Interval(0.4, 1, curve: settleCurve),
+            switchInCurve: const Interval(0.4, 1, curve: settleCurve),
             switchOutCurve: const Interval(0.6, 1),
             child: KeyedSubtree(key: ValueKey(key), child: child),
           );
@@ -412,29 +442,42 @@ class WatchHeader extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   const Wash(),
-                  WatchDial(
-                    slots: slots,
-                    appColors: appColors,
-                    shape: shape,
-                    scrub: scrub,
-                    onScrub: onScrub,
-                    highlight: highlightApps == null
-                        ? null
-                        : {
-                            for (var i = 0; i < slots.length; i++)
-                              if (slots[i].any((e) =>
-                                  highlightApps!.contains(e.packageName)))
-                                i
-                          },
-                    watching: ready,
-                    busy: busy,
-                    alarm: state == WatchState.stopped,
-                    semanticLabel: spoken,
-                    clear: clear,
-                    clearing: shown,
-                    // Large text needs the room the hours would take.
-                    ringLabels: textScale <= 1.15,
-                    gaps: [for (final g in today) g.ages(now)],
+                  TweenAnimationBuilder<Offset>(
+                    tween: Tween(end: Offset(view.zoom, view.focus)),
+                    duration:
+                        view.moving || MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 320),
+                    curve: settleCurve,
+                    builder: (context, stretch, _) => WatchDial(
+                      slots: slots,
+                      appColors: appColors,
+                      shape: shape(stretch),
+                      onPan: onView == null
+                          ? null
+                          : (ages, done) => onView!(_within(
+                              view.zoom, view.focus + ages,
+                              moving: !done)),
+                      scrub: scrub,
+                      onScrub: onScrub,
+                      highlight: highlightApps == null
+                          ? null
+                          : {
+                              for (var i = 0; i < slots.length; i++)
+                                if (slots[i].any((e) =>
+                                    highlightApps!.contains(e.packageName)))
+                                  i
+                            },
+                      watching: ready,
+                      busy: busy,
+                      alarm: state == WatchState.stopped,
+                      semanticLabel: spoken,
+                      clear: clear,
+                      clearing: shown,
+                      // Large text needs the room the hours would take.
+                      ringLabels: textScale <= 1.15,
+                      gaps: [for (final g in today) g.ages(now)],
+                    ),
                   ),
                   if (footnote.isNotEmpty && t < 0.3)
                     Positioned(
@@ -448,7 +491,7 @@ class WatchHeader extends StatelessWidget {
                           spacing: 14,
                           children: [
                             for (final phrase in footnote)
-                              Text(
+                              BalancedText(
                                 phrase,
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodySmall!.copyWith(
@@ -458,7 +501,55 @@ class WatchHeader extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (note != null && t < 0.15)
+                  if (t > 0.55 && onView != null)
+                    Positioned(
+                      right: 12,
+                      top: top + 108,
+                      child: Opacity(
+                        opacity: ((t - 0.7) / 0.3).clamp(0.0, 1.0),
+                        child: _Zoom(
+                            view: view,
+                            now: now,
+                            scrub: scrub,
+                            onView: onView!),
+                      ),
+                    ),
+                  if (answer != null && t > 0.5)
+                    Positioned(
+                      left: 20,
+                      right: 116,
+                      top: top + 114,
+                      height: 36,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          answer,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall!.copyWith(
+                              fontSize: 13,
+                              height: 1.25,
+                              color: noteIsBad ? cs.error : cs.onSurface),
+                        ),
+                      ),
+                    )
+                  else if (at == null && !loading && (morphs || t > 0.5))
+                    _Facts(
+                      facts: facts,
+                      t: morphs ? ((t - 0.1) / 0.75).clamp(0.0, 1.0) : 1,
+                      opacity: morphs ? 1 : shown,
+                      from: Offset(centre.dx, centre.dy + noteDy),
+                      to: Offset(12, top + 132),
+                      room: width - 12 - 123,
+                      style: theme.textTheme.bodySmall!
+                          .copyWith(fontSize: 12, height: 1.3),
+                      onTap: [
+                        onShowHistory,
+                        if (lastFailed != null && onShowFailed != null)
+                          () => onShowFailed!(lastFailed!.packageName),
+                      ],
+                    ),
+                  if (note != null && !morphs && t < 0.15)
                     Positioned(
                       left: centre.dx - radius + 8,
                       width: radius * 2 - 16,
@@ -514,7 +605,7 @@ class WatchHeader extends StatelessWidget {
                                   title,
                                   Text(title,
                                       textAlign: TextAlign.center,
-                                      style: titleStyle),
+                                      style: style),
                                 ),
                               ),
                             ),
@@ -571,6 +662,159 @@ class WatchHeader extends StatelessWidget {
         ],
       );
     });
+  }
+}
+
+/// The day's numbers: plain words in the ring, cards on the line. Each one
+/// travels, so it is seen to be the same thing.
+class _Facts extends StatelessWidget {
+  const _Facts({
+    required this.facts,
+    required this.t,
+    required this.opacity,
+    required this.from,
+    required this.to,
+    required this.room,
+    required this.style,
+    required this.onTap,
+  });
+
+  final List<String> facts;
+  final double t, opacity, room;
+
+  /// Middle of the first line in the ring, and left middle of the first card.
+  final Offset from, to;
+  final TextStyle style;
+  final List<VoidCallback?> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    final sizes = [
+      for (final fact in facts)
+        (TextPainter(
+          text: TextSpan(text: fact, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout())
+    ];
+    final widths = [for (final p in sizes) p.width + 1];
+    final line = sizes.first.height;
+    for (final p in sizes) {
+      p.dispose();
+    }
+    const pad = 12.0, gap = 6.0;
+    final all = widths.fold(0.0, (sum, w) => sum + w + pad * 2) +
+        gap * (facts.length - 1);
+    // Large text shrinks to fit instead of running under the zoom buttons.
+    final fit = math.min(1.0, room / all);
+
+    // They part sideways first and only then grow into cards on one line, so
+    // they never cross.
+    final part = Curves.easeInOutCubic.transform((t / 0.7).clamp(0.0, 1.0));
+    final grow =
+        Curves.easeInOutCubic.transform(((t - 0.45) / 0.55).clamp(0.0, 1.0));
+
+    final children = <Widget>[];
+    var x = to.dx;
+    for (final (i, fact) in facts.indexed) {
+      final card = (widths[i] + pad * 2) * fit;
+      final width = lerpDouble(widths[i], card, grow)!;
+      final height = lerpDouble(line, 36, grow)!;
+      final at = Offset(lerpDouble(from.dx, x + card / 2, part)!,
+          lerpDouble(from.dy + i * line, to.dy, grow)!);
+      x += card + gap * fit;
+      final bad = i > 0;
+      final fill = cs.surfaceContainerHigh;
+      final ink = bad ? cs.error : cs.onSurface;
+      children.add(Positioned(
+        left: at.dx - width / 2,
+        top: at.dy - height / 2,
+        width: width,
+        height: height,
+        child: Material(
+          color: fill.withValues(alpha: fill.a * grow),
+          borderRadius: BorderRadius.circular(
+              math.min(height / 2, Surfaces.of(context).outer)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: i < onTap.length ? onTap[i] : null,
+            child: Center(
+              child: FittedBox(
+                child: Text(fact,
+                    style: style.copyWith(
+                        color: Color.lerp(cs.onSurfaceVariant, ink, t))),
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    return Positioned.fill(
+      child: Opacity(opacity: opacity, child: Stack(children: children)),
+    );
+  }
+}
+
+/// Stretches the timeline in steps, from the whole day down to three hours.
+class _Zoom extends StatelessWidget {
+  const _Zoom({
+    required this.view,
+    required this.now,
+    required this.scrub,
+    required this.onView,
+  });
+
+  final TimelineView view;
+  final DateTime now;
+  final int? scrub;
+  final ValueChanged<TimelineView> onView;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    void go(double zoom) {
+      Haptics.tick();
+      final at = scrub;
+      // Towards what was tapped, or else the latest hours.
+      final focus = at != null
+          ? ((at - clockSlot(now) - 1) % clockSlotCount + 0.5) / clockSlotCount
+          : view.focus >= 1 - 0.5 / view.zoom - 0.001 || view.zoom == 1
+              ? 1.0
+              : view.focus;
+      onView(_within(zoom, focus));
+    }
+
+    Widget button(IconData icon, String tip, bool left, VoidCallback? tap) =>
+        IconButton(
+          tooltip: tip,
+          onPressed: tap,
+          icon: Icon(icon, size: 20),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(44, 36),
+            maximumSize: const Size(44, 36),
+            padding: EdgeInsets.zero,
+            backgroundColor: cs.surfaceContainerHigh,
+            disabledBackgroundColor:
+                cs.surfaceContainerHigh.withValues(alpha: 0.5),
+            foregroundColor: cs.onSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.horizontal(
+                left: Radius.circular(left ? 18 : 6),
+                right: Radius.circular(left ? 6 : 18),
+              ),
+            ),
+          ),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      button(Icons.remove, l10n.zoomOut, true,
+          view.zoom <= 1 ? null : () => go(view.zoom / 2)),
+      const SizedBox(width: 3),
+      button(Icons.add, l10n.zoomIn, false,
+          view.zoom >= 8 ? null : () => go(view.zoom * 2)),
+    ]);
   }
 }
 

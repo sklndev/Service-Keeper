@@ -23,6 +23,10 @@ const clockSlotCount = 96;
 
 int clockSlot(DateTime time) => time.hour * 4 + time.minute ~/ 15;
 
+/// As the dial tells it, whatever the phone's own setting.
+String clockTime(DateTime time) => '${'${time.hour}'.padLeft(2, '0')}:'
+    '${'${time.minute}'.padLeft(2, '0')}';
+
 /// The start of the 24 hours that end with the quarter hour of [now]. Whole
 /// slots only, or yesterday's share of this quarter hour would read as new.
 DateTime clockStart(DateTime now) =>

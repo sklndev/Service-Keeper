@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/edge_blur.dart';
 import '../widgets/expressive_nav_bar.dart';
 import '../widgets/notice_card.dart';
+import '../widgets/panes.dart';
 import '../widgets/selection_toolbar.dart';
 import '../widgets/update_sheet.dart';
 import '../widgets/wash.dart';
@@ -60,6 +61,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   /// Watched permissions that are off, on the Accessibility and Notifications
   /// tabs.
   List<int> _revoked = const [0, 0];
+
+  /// The apps they belong to, by package, and their names.
+  Map<String, String> _revokedApps = const {};
 
   /// Stopped services, on the Services tab.
   int _stopped = 0;
@@ -128,10 +132,30 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await _checkShizuku();
     await _checkBatteryOptimization();
     await _checkNotificationPermission();
+    await _storage.adoptAccess(_accessInUse);
     await _countRevoked();
     await _maybeShowMigration();
     await _maybeShowForceStop();
     await UpdateService.checkAtStart(_offerUpdate);
+  }
+
+  Future<(Set<String>, Set<String>)> _accessInUse() async {
+    final installed = {
+      for (final s in await AppInfoService().getInstalledServices())
+        '${s.packageName}/${s.serviceClass}'
+    };
+    return (
+      (await _system.getEnabledAccessibilityServices()).intersection(installed),
+      (await _system.getEnabledNotificationListeners()).intersection(installed),
+    );
+  }
+
+  /// The splash covers this screen while it loads. Nothing may pop up over it.
+  Future<void> _uncovered() async {
+    final ticking = TickerMode.getValuesNotifier(context);
+    while (mounted && !ticking.value.enabled) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   bool _forceStopChecked = false;
@@ -143,6 +167,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _migrationOpen ||
         _shizukuStatus != ShizukuStatus.ready) return;
     _forceStopChecked = true;
+    await _uncovered();
     final stop = await _system.getForceStop();
     if (stop == null) return;
     final prefs = await SharedPreferences.getInstance();
@@ -187,6 +212,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       final migration = OldAppMigrationService();
       // "Later" lasts until the next start, but a newly shared backup always opens.
       if (!await migration.shouldShow(postponed: _migrationPostponed)) return;
+      await _uncovered();
       if (!mounted) return;
       await Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const MigrationScreen()));
@@ -271,20 +297,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       await _system.getEnabledAccessibilityServices(),
       await _system.getEnabledNotificationListeners(),
     ];
-    final there = <String, bool>{};
+    final names = <String, String?>{};
     // Only a missing permission needs to know if its app is still there.
     for (final key in [
       ...a11y.difference(granted[0]),
       ...notif.difference(granted[1])
     ]) {
       final pkg = key.split('/').first;
-      there[pkg] ??= await AppInfoService().getAppName(pkg) != null;
+      names[pkg] ??= await AppInfoService().getAppName(pkg);
     }
     final now = [
-      revokedCount(a11y, granted[0], installed: (p) => there[p] ?? false),
-      revokedCount(notif, granted[1], installed: (p) => there[p] ?? false),
+      revokedCount(a11y, granted[0], installed: (p) => names[p] != null),
+      revokedCount(notif, granted[1], installed: (p) => names[p] != null),
     ];
-    if (mounted && !listEquals(now, _revoked)) setState(() => _revoked = now);
+    final apps = {
+      for (final MapEntry(:key, :value) in names.entries)
+        if (value != null) key: value
+    };
+    if (!mounted ||
+        listEquals(now, _revoked) && mapEquals(apps, _revokedApps)) {
+      return;
+    }
+    setState(() {
+      _revoked = now;
+      _revokedApps = apps;
+    });
   }
 
   Future<void> _requestShizukuPermission() async {
@@ -501,6 +538,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       overflow: _buildOverflow(),
                       notices: _notices(0),
                       revoked: _revoked[0] + _revoked[1],
+                      revokedApps: _revokedApps,
                       onShowRevoked: () => _onNavTap(_revoked[0] > 0 ? 1 : 2),
                       onStoppedChange: (n) => setState(() => _stopped = n),
                     ),
@@ -539,6 +577,66 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final nav = lookNotifier.value.nav;
     // These sit on the edge, so nothing scrolls behind them.
     final docked = nav.isDocked;
+    // While selecting, the toolbar takes the navigation bar's place.
+    final bar = AnimatedSwitcher(
+      duration: still ? Duration.zero : const Duration(milliseconds: 260),
+      switchInCurve: settleCurve,
+      switchOutCurve: Curves.easeIn,
+      // Unclipped, or the bar's shadow would end in a straight line.
+      transitionBuilder: (child, t) => FadeTransition(
+        opacity: t,
+        child: SlideTransition(
+          position:
+              Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(t),
+          child: child,
+        ),
+      ),
+      child: selection == null
+          ? KeyedSubtree(
+              key: const ValueKey('nav'),
+              child: ExpressiveNavBar(
+                selectedIndex: _currentIndex,
+                onDestinationSelected: _onNavTap,
+                trailing: _buildTabAction(),
+                style: lookNotifier.value.nav,
+                destinations: [
+                  ExpressiveNavDestination(
+                    badge: _stopped,
+                    icon: Icons.apps_outlined,
+                    selectedIcon: Icons.apps,
+                    label: context.l10n.services,
+                  ),
+                  ExpressiveNavDestination(
+                    badge: _revoked[0],
+                    icon: Icons.accessibility_outlined,
+                    selectedIcon: Icons.accessibility,
+                    label: context.l10n.accessibility,
+                  ),
+                  ExpressiveNavDestination(
+                    badge: _revoked[1],
+                    icon: Icons.notifications_outlined,
+                    selectedIcon: Icons.notifications,
+                    label: context.l10n.notifications,
+                  ),
+                ],
+              ),
+            )
+          : Padding(
+              key: const ValueKey('selection'),
+              padding: EdgeInsets.only(
+                  top: 8, bottom: MediaQuery.paddingOf(context).bottom + 10),
+              child: Center(
+                  heightFactor: 1, child: _buildSelectionToolbar(selection)),
+            ),
+    );
+    // Beside the list instead of over it, on a screen with room for both.
+    if (!docked && Panes.fit(context)) {
+      return Align(
+        alignment: AlignmentDirectional.bottomStart,
+        heightFactor: 1,
+        child: SizedBox(width: Panes.leftWidth(context), child: bar),
+      );
+    }
     final fade = DecoratedBox(
       // Content fades out under the floating bar.
       decoration: BoxDecoration(
@@ -557,63 +655,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           ],
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // While selecting, the toolbar takes the navigation bar's place.
-          AnimatedSwitcher(
-            duration: still ? Duration.zero : const Duration(milliseconds: 260),
-            switchInCurve: settleCurve,
-            switchOutCurve: Curves.easeIn,
-            // Unclipped, or the bar's shadow would end in a straight line.
-            transitionBuilder: (child, t) => FadeTransition(
-              opacity: t,
-              child: SlideTransition(
-                position: Tween(begin: const Offset(0, 0.4), end: Offset.zero)
-                    .animate(t),
-                child: child,
-              ),
-            ),
-            child: selection == null
-                ? KeyedSubtree(
-                    key: const ValueKey('nav'),
-                    child: ExpressiveNavBar(
-                      selectedIndex: _currentIndex,
-                      onDestinationSelected: _onNavTap,
-                      trailing: _buildTabAction(),
-                      style: lookNotifier.value.nav,
-                      destinations: [
-                        ExpressiveNavDestination(
-                          badge: _stopped,
-                          icon: Icons.apps_outlined,
-                          selectedIcon: Icons.apps,
-                          label: context.l10n.services,
-                        ),
-                        ExpressiveNavDestination(
-                          badge: _revoked[0],
-                          icon: Icons.accessibility_outlined,
-                          selectedIcon: Icons.accessibility,
-                          label: context.l10n.accessibility,
-                        ),
-                        ExpressiveNavDestination(
-                          badge: _revoked[1],
-                          icon: Icons.notifications_outlined,
-                          selectedIcon: Icons.notifications,
-                          label: context.l10n.notifications,
-                        ),
-                      ],
-                    ),
-                  )
-                : Padding(
-                    key: const ValueKey('selection'),
-                    padding: EdgeInsets.only(
-                        top: 8,
-                        bottom: MediaQuery.paddingOf(context).bottom + 10),
-                    child: Center(child: _buildSelectionToolbar(selection)),
-                  ),
-          ),
-        ],
-      ),
+      child: bar,
     );
     if (!lookNotifier.value.blur || docked) return fade;
     return Stack(children: [

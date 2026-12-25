@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -31,7 +32,11 @@ class WatchDial extends StatefulWidget {
     this.ringLabels = true,
     this.gaps = const [],
     this.appColors,
+    this.onPan,
   });
+
+  /// Moves a stretched line by a share of the day. True once the finger lifts.
+  final void Function(double ages, bool done)? onPan;
 
   /// Paints each spike in the colours of the apps that restarted then, with a
   /// red dot at its end if one failed. Null paints them all alike.
@@ -149,6 +154,7 @@ class _WatchDialState extends State<WatchDial> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _linger?.cancel();
     _intro.dispose();
     _sweep.dispose();
     _grow.dispose();
@@ -159,9 +165,11 @@ class _WatchDialState extends State<WatchDial> with TickerProviderStateMixin {
   bool _onTicks(Offset p) => widget.shape.nearest(p).$2 < 26;
 
   void _scrubTo(Offset p) {
+    _linger?.cancel();
     var slot = widget.shape.nearest(p).$1;
     // Snap to a nearby spike, because a quarter hour is only a few pixels wide.
-    for (final step in const [0, -1, 1, -2, 2]) {
+    final reach = widget.shape.stretch > 3 ? 1 : 5;
+    for (final step in const [0, -1, 1, -2, 2].take(reach)) {
       final near = (slot + step) % clockSlotCount;
       if (widget.slots[near].isNotEmpty) {
         slot = near;
@@ -173,7 +181,36 @@ class _WatchDialState extends State<WatchDial> with TickerProviderStateMixin {
     widget.onScrub(slot);
   }
 
-  void _release() => widget.onScrub(null);
+  Timer? _linger;
+
+  void _release() {
+    _linger?.cancel();
+    widget.onScrub(null);
+  }
+
+  /// A tap leaves its answer up long enough to read.
+  void _tapped() {
+    _linger?.cancel();
+    _linger = Timer(const Duration(seconds: 4), () {
+      if (mounted) widget.onScrub(null);
+    });
+  }
+
+  DateTime _downAt = DateTime.now();
+
+  void _lift() => DateTime.now().difference(_downAt).inMilliseconds < 250
+      ? _tapped()
+      : _release();
+
+  bool get _onLine => widget.shape.t >= 0.5;
+
+  bool _onStrip(Offset p) =>
+      _onLine && (p.dy - widget.shape.lineMid.dy + 4).abs() < 28;
+
+  bool get _pans => widget.shape.stretch > 1 && widget.onPan != null;
+
+  double _ages(double dx) =>
+      -dx / (widget.shape.lineWidth * widget.shape.stretch);
 
   @override
   Widget build(BuildContext context) {
@@ -204,14 +241,46 @@ class _WatchDialState extends State<WatchDial> with TickerProviderStateMixin {
           _TickDrag: GestureRecognizerFactoryWithHandlers<_TickDrag>(
             () => _TickDrag(),
             (r) => r
-              ..allows = _onTicks
-              // On the ring every direction scrubs. On the line a vertical
-              // drag still scrolls the list.
-              ..eager = widget.shape.t < 0.5
-              ..onDown = ((d) => _scrubTo(d.localPosition))
+              ..allows = ((p) => !_onLine && _onTicks(p))
+              ..onDown = ((d) {
+                _downAt = DateTime.now();
+                _scrubTo(d.localPosition);
+              })
               ..onUpdate = ((d) => _scrubTo(d.localPosition))
-              ..onEnd = ((_) => _release())
-              ..onCancel = _release,
+              ..onEnd = ((_) => _lift())
+              ..onCancel = _lift,
+          ),
+          _StripTap: GestureRecognizerFactoryWithHandlers<_StripTap>(
+            () => _StripTap(),
+            (r) => r
+              ..allows = _onStrip
+              ..onTapUp = ((d) {
+                _scrubTo(d.localPosition);
+                _tapped();
+              }),
+          ),
+          _StripDrag: GestureRecognizerFactoryWithHandlers<_StripDrag>(
+            () => _StripDrag(),
+            (r) => r
+              ..allows = _onStrip
+              // Moves less than the page needs, so the tabs don't take it. A
+              // vertical drag still scrolls the list.
+              ..gestureSettings = const DeviceGestureSettings(touchSlop: 7)
+              ..onStart = ((d) {
+                if (!_pans) _scrubTo(d.localPosition);
+              })
+              ..onUpdate = ((d) {
+                _pans
+                    ? widget.onPan!(_ages(d.delta.dx), false)
+                    : _scrubTo(d.localPosition);
+              })
+              ..onEnd = ((d) {
+                // Coasts on, as far as the flick would carry it.
+                _pans
+                    ? widget.onPan!(
+                        _ages(d.velocity.pixelsPerSecond.dx * 0.2), true)
+                    : _release();
+              }),
           ),
         },
         child: RepaintBoundary(
@@ -284,7 +353,6 @@ List<List<(Color, double)>> dialBands(List<List<AuditEvent>> slots,
 /// Claims a touch on the ticks. Touches anywhere else still scroll.
 class _TickDrag extends PanGestureRecognizer {
   bool Function(Offset local) allows = (_) => false;
-  bool eager = true;
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
@@ -293,8 +361,24 @@ class _TickDrag extends PanGestureRecognizer {
   @override
   void addAllowedPointer(PointerDownEvent event) {
     super.addAllowedPointer(event);
-    if (eager) resolve(GestureDisposition.accepted);
+    resolve(GestureDisposition.accepted);
   }
+}
+
+class _StripTap extends TapGestureRecognizer {
+  bool Function(Offset local) allows = (_) => false;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) =>
+      allows(event.localPosition) && super.isPointerAllowed(event);
+}
+
+class _StripDrag extends HorizontalDragGestureRecognizer {
+  bool Function(Offset local) allows = (_) => false;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      allows(event.localPosition) && super.isPointerAllowed(event);
 }
 
 class _DialPainter extends CustomPainter {
@@ -334,21 +418,26 @@ class _DialPainter extends CustomPainter {
   final ColorScheme colors;
   final TextStyle labelStyle;
 
-  /// Fades what would sit under the words.
-  double _clearance(Offset p) {
+  /// Fades what would sit under the words. A number goes completely, because
+  /// half of one looks like dirt.
+  double _clearance(Offset p, {bool number = false}) {
     var near = 1.0;
     for (final rect in clear) {
       final dx = math.max(0.0, math.max(rect.left - p.dx, p.dx - rect.right));
       final dy = math.max(0.0, math.max(rect.top - p.dy, p.dy - rect.bottom));
       near = math.min(near, math.sqrt(dx * dx + dy * dy) / 14);
     }
-    return 1 - (1 - near.clamp(0.08, 1.0)) * clearing;
+    final shown =
+        number ? (near * 2 - 1).clamp(0.0, 1.0) : near.clamp(0.08, 1.0);
+    return 1 - (1 - shown) * clearing;
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     final k = shape.k;
     final shrink = 1 - 0.28 * k;
+    final wide = shape.stretch;
+    final hourStep = wide >= 4 ? 1 : (wide >= 2 ? 3 : 6);
 
     for (var i = 0; i < clockSlotCount; i++) {
       final age = shape.ageOfSlot(i);
@@ -361,22 +450,18 @@ class _DialPainter extends CustomPainter {
       final lit = behind < 0.16 ? 1 - behind / 0.16 : 0.0;
       final level = levels[i];
       final spike = level > 0.01;
-      final major = i % 24 == 0;
+      final major = i % (hourStep * 4) == 0;
 
       var color = spike
           ? (failed[i] ? colors.error : colors.primary)
-          // Only the hours up to now turn red while something is stopped. The
-          // rest of the day is history.
-          : Color.lerp(
-              colors.outline.withValues(alpha: major ? 1 : 0.8),
-              colors.error.withValues(alpha: 0.75),
-              alarm * ((age - 0.9) / 0.1).clamp(0.0, 1.0),
-            )!;
+          : colors.outline.withValues(alpha: major ? 1 : 0.8);
       if (!watching) color = colors.outlineVariant;
       // Not the restart colour, so a check doesn't read as new restarts.
       if (lit > 0) color = Color.lerp(color, colors.onSurface, lit)!;
 
       final (foot, out) = shape.at(age);
+      final inView = shape.inView(foot);
+      if (inView == 0) continue;
       final length =
           (spike ? 7 + 4.6 * level : (major ? 10.0 : 7.0)) * shrink * p +
               3 * lit;
@@ -386,17 +471,26 @@ class _DialPainter extends CustomPainter {
       }
       final quiet = spike && highlight != null && !highlight!.contains(i);
       final strength = fade *
+          inView *
           p *
-          (watching ? 1 : 0.6) *
+          (watching ? 1 : 0.85) *
           (quiet ? 0.25 : 1) *
           _clearance(foot + out * (length / 2));
       final pen = Paint()
         ..strokeCap = StrokeCap.round
         ..strokeWidth = spike ? 3.5 - 0.6 * k : (major ? 2 : 1.5 - 0.35 * k);
+      // Told by its shape as well, for eyes that can't tell the colours apart.
+      void endDot() {
+        if (!failed[i]) return;
+        canvas.drawCircle(start + out * (length + 5.5 * shrink), 1.9 - 0.3 * k,
+            Paint()..color = colors.error.withValues(alpha: strength));
+      }
+
       final apps = spike && watching ? bands?.elementAt(i) : null;
       if (apps == null || apps.isEmpty) {
         canvas.drawLine(start, start + out * length,
             pen..color = color.withValues(alpha: color.a * strength));
+        endDot();
         continue;
       }
       // One line per app, the longest first so the shorter ones cover it. They
@@ -411,10 +505,7 @@ class _DialPainter extends CustomPainter {
               ..strokeWidth = 4 - 0.6 * k
               ..color = Color.lerp(colors.surface, shown, strength)!);
       }
-      if (failed[i]) {
-        canvas.drawCircle(start + out * (length + 5.5 * shrink), 1.9 - 0.3 * k,
-            Paint()..color = colors.error.withValues(alpha: strength));
-      }
+      endDot();
     }
 
     // Where the ticks stop, a dotted track says nobody was watching.
@@ -430,6 +521,7 @@ class _DialPainter extends CustomPainter {
         if (age > intro) break;
         final (foot, out) = shape.at(age);
         final at = foot + out * (3.5 * shrink);
+        if (shape.inView(foot) == 0) continue;
         canvas.drawCircle(
           at,
           1.7 - 0.3 * k,
@@ -440,24 +532,25 @@ class _DialPainter extends CustomPainter {
 
     // A small dial keeps only top and bottom, to leave room for the words.
     final hours = k >= 0.5
-        ? const [0, 6, 12, 18]
+        ? [for (var h = 0; h < 24; h += hourStep) h]
         : !ringLabels
             ? const <int>[]
             : shape.radius < 90
                 ? const [0, 12]
                 : const [0, 6, 12, 18];
     for (final hour in hours) {
-      final age = shape.ageOfTime(hour * 60);
+      final age = shape.ageOfSlot(hour * 4);
       // A label gives way while the hand passes over it.
-      if (watching && (age < 0.035 || age > 0.965)) continue;
+      if (watching && (age < 0.035 / wide || age > 1 - 0.035 / wide)) continue;
       final (foot, out) = shape.at(age);
+      if (shape.inView(foot) < 1) continue;
       final at = foot - out * 13;
       final text = TextPainter(
         text: TextSpan(
           text: hour.toString().padLeft(2, '0'),
           style: labelStyle.copyWith(
-              color:
-                  labelStyle.color!.withValues(alpha: intro * _clearance(at))),
+              color: labelStyle.color!
+                  .withValues(alpha: intro * _clearance(at, number: true))),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -467,6 +560,7 @@ class _DialPainter extends CustomPainter {
 
     void hand(double age, Color color) {
       final (foot, out) = shape.at(age);
+      if (shape.inView(foot) == 0) return;
       final paint = Paint()
         ..strokeCap = StrokeCap.round
         ..strokeWidth = 2

@@ -21,7 +21,7 @@
   },
   "detectedStopped": "Detected stopped",
   "restartAttempted": "Restart attempted",
-  "restartedSuccessfully": "Restarted successfully",
+  "restartedSuccessfully": "Restarted",
   "restartFailed": "Restart failed",
   "addedToMonitoring": "Added to monitoring",
   "removedFromMonitoring": "Removed from monitoring",
@@ -43,7 +43,6 @@
       }
     }
   },
-  "aboutDescription": "Keeps Android background services alive using Shizuku. Monitor, restart, and get notified when services stop unexpectedly.",
   "sourceCode": "Source code",
   "reportABug": "Report a bug",
   "openAnIssueOnGitHub": "Open an issue on GitHub",
@@ -386,7 +385,7 @@
   "notificationListenerPermissionInfo": "The apps listed here support Notification Listeners. Before Service Keeper can monitor one, its permission must be granted in Android Settings.",
   "notificationListenerPermissionRevocationInfo": "Disabling monitoring here does not revoke the app''s Android notification listener permission. To revoke, go to Android Settings.",
   "noThirdPartyNotificationListenersFound": "No third-party notification listeners found.",
-  "historyFor": "{appName} — History",
+  "historyFor": "{appName} history",
   "@historyFor": {
     "placeholders": {
       "appName": {
@@ -394,7 +393,7 @@
       }
     }
   },
-  "accessibilityHistory": "{appName} — Accessibility History",
+  "accessibilityHistory": "{appName} accessibility history",
   "@accessibilityHistory": {
     "placeholders": {
       "appName": {
@@ -402,7 +401,7 @@
       }
     }
   },
-  "notificationHistory": "{appName} — Notification History",
+  "notificationHistory": "{appName} notification history",
   "@notificationHistory": {
     "placeholders": {
       "appName": {
@@ -419,25 +418,8 @@
   "reEnableAttempted": "Re-enable attempted",
   "accessReEnabled": "Access re-enabled",
   "reEnableFailed": "Re-enable failed",
-  "fallback": "Fallback",
   "auto": "Auto",
   "manual": "Manual",
-  "today": "Today {time}",
-  "@today": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "yesterday": "Yesterday {time}",
-  "@yesterday": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
   "configureService": "Configure Service",
   "serviceInfo": "Service Info",
   "label": "Label",
@@ -513,7 +495,6 @@
   "relaunchWaitForMediaInfo": "Don''t relaunch apps while music or a video is playing. They are relaunched afterwards.",
   "resetDismissedBanners": "Reset dismissed banners",
   "resetDismissedBannersInfo": "Shows all tips and info banners again throughout the app, as if it was just installed.",
-  "keepYourServicesAlive": "Keep your services alive",
   "appNotInstalled": "App not installed",
   "monitoring": "Monitoring",
   "restarting": "Restarting",
@@ -631,10 +612,14 @@
   "@migrationLeftOut": {"placeholders": {"count": {"type": "int"}}},
   "@migrationImportedAt": {"placeholders": {"when": {"type": "String"}}},
   "migrationBringSteps": "1. Tap the button below to open the old app\n2. Tap the ⋮ menu, then Backup\n3. In the share menu, choose \"{label}\". If you do not see it, swipe through the list or tap More\n\nYou come back here automatically to confirm the import.",
-  "welcomeTagline": "Keep your important apps running, with the permissions they need, all the time.",
-  "welcomeRunningTitle": "Keep apps running",
-  "welcomeAccessibilityBody": "Re-enables accessibility permissions if they are disabled.",
-  "welcomeNotificationBody": "Restores notification permissions if they are revoked.",
+  "welcomeHeadline": "Android stops apps.\nThis starts them again.",
+  "welcomeAccess": "Same for accessibility and notification access.",
+  "onboardSwipe": "Swipe it away",
+  "onboardBack": "It’s back",
+  "onboardGone": "It’s gone",
+  "onboardDemoStop": "Stop {name}",
+  "@onboardDemoStop": {"placeholders": {"name": {"type": "String"}}},
+  "onboardDemoNotice": "Background service was stopped and has been restarted.",
   "welcomeFreeTitle": "Free",
   "welcomeSourceTitle": "Open source",
   "welcomeTrackingTitle": "No tracking",
@@ -748,32 +733,23 @@
   "accessFix": "Fix",
   "alertsOff": "Turn alerts off",
   "alertsOn": "Turn alerts on",
-  "onboardSkip": "Skip intro",
   "onboardNext": "Next",
   "onboardFinish": "Start using Service Keeper",
-  "onboardRunBody": "Service Keeper notices when a watched app or service stops, and starts it again.",
-  "onboardRunLive": "Reacts the moment a service stops",
-  "onboardRunWhole": "Restarts the service, or the whole app",
-  "onboardRunPeriodic": "Scheduled checks catch anything missed",
-  "onboardRestarted": "Restarted",
-  "onboardRestored": "Access restored",
-  "onboardAccessTitle": "Keep access granted",
-  "onboardAccessBody": "Android sometimes switches off an app''s accessibility or notification access. Service Keeper turns it back on.",
-  "onboardModeTitle": "Pick a mode for each app",
-  "onboardModeBody": "Every app card has this switch. Try it.",
   "onboardModeOff": "Left alone until you turn it back on.",
   "onboardModeMonitor": "Stopped services are restarted quietly.",
   "onboardModeNotify": "Restarted, with a notification each time.",
   "onboardPermTitle": "Permissions",
   "onboardPermBody": "Used only on this phone.",
-  "onboardPermShizuku": "Required. Restarts run through it.",
+  "onboardPermShizuku": "Required to restart apps.",
   "onboardPermBatteryTitle": "Battery optimization",
-  "onboardPermBattery": "Lets checks run in the background.",
-  "onboardPermNotifications": "Tells you when something restarts.",
+  "onboardPermBattery": "Keeps the checks running.",
+  "onboardPermNotifications": "Tells you about restarts.",
   "onboardAllow": "Allow",
   "onboardAllowed": "Allowed",
-  "onboardShizukuHint": "Install and start Shizuku first, then allow access here.",
-  "watchServicesFine": "Services are running",
+  "onboardGet": "Get it",
+  "onboardOpen": "Open",
+  "onboardGetHint": "Shizuku is a free app. Install it, then come back here.",
+  "onboardStartHint": "Shizuku is installed but not running. Start it there, then come back here.",
   "watchRestarted": "{name} restarted",
   "@watchRestarted": {"placeholders": {"name": {"type": "String"}}},
   "onboardFinishWithout": "Finish without Shizuku",
@@ -882,6 +858,14 @@
   "relaunchWhen": "When to relaunch",
   "relaunchIdleShort": "When idle",
   "relaunchIdleFor": "Idle for at least",
+  "historyBack": "{count, plural, =1{Restarted} other{{count} services restarted}}",
+  "@historyBack": {"placeholders": {"count": {"type": "int"}}},
+  "lookFade": "Fade open cards",
+  "lookFadeNote": "The colour thins out towards the bottom",
+  "askAccess": "Ask about new access",
+  "askAccessNote": "When an app is given accessibility or notification access, asks whether to watch it",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
   "historyKeep": "Keep history for",
   "historyKeepNote": "Older entries are deleted automatically",
   "historyForever": "Always",

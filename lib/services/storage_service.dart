@@ -53,8 +53,26 @@ class StorageService {
     return KeeperGap.parse(prefs.getString('keeper_gaps'));
   }
 
+  /// Watches every access found on the very first start. After that nothing is
+  /// watched without being asked for.
+  Future<void> adoptAccess(
+      Future<(Set<String>, Set<String>)> Function() find) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final a11y = prefs.containsKey(_a11yKey);
+    final notif = prefs.containsKey(_notifKey);
+    if (a11y && notif) return;
+    final (services, listeners) = await find();
+    if (!a11y) await prefs.setString(_a11yKey, jsonEncode(services.toList()));
+    if (!notif) {
+      await prefs.setString(_notifKey, jsonEncode(listeners.toList()));
+    }
+  }
+
   Future<Set<String>> loadA11yMonitoredKeys() async {
     final prefs = await SharedPreferences.getInstance();
+    // An answered notification changes it outside the app.
+    await prefs.reload();
     final raw = prefs.getString(_a11yKey);
     if (raw == null) return {};
     return Set<String>.from(jsonDecode(raw) as List);
@@ -78,6 +96,8 @@ class StorageService {
 
   Future<Set<String>> loadNotifMonitoredKeys() async {
     final prefs = await SharedPreferences.getInstance();
+    // An answered notification changes it outside the app.
+    await prefs.reload();
     final raw = prefs.getString(_notifKey);
     if (raw == null) return {};
     return Set<String>.from(jsonDecode(raw) as List);

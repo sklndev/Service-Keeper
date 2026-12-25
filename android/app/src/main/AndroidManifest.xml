@@ -116,6 +116,11 @@
             android:name=".RelaunchAnswerReceiver"
             android:exported="false" />
 
+        <!-- Answers to "watch this access?" -->
+        <receiver
+            android:name=".NewAccessReceiver"
+            android:exported="false" />
+
         <!-- Starts monitoring again after a reboot or an app update -->
         <receiver
             android:name=".BootReceiver"

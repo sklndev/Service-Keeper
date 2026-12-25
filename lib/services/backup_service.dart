@@ -24,6 +24,7 @@ class AppBackupSettings {
         }.contains(v),
     'relaunch_inactivity_seconds': (v) => v is int && v > 0,
     'relaunch_wait_for_media': (v) => v is bool,
+    'ask_new_access': (v) => v is bool,
     'history_days': (v) => v is int && v >= 0,
   };
 

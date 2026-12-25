@@ -36,6 +36,31 @@ SystemUiOverlayStyle systemBars(ThemeData theme) {
   );
 }
 
+/// A screen's title and the dial's verdict: Inter's cut for large sizes.
+TextStyle titleStyle(TextTheme text, Color color, [double size = 22]) =>
+    text.titleLarge!.copyWith(
+      fontSize: size,
+      height: 1.15,
+      letterSpacing: size * -0.02,
+      color: color,
+      fontWeight: FontWeight.w600,
+      fontVariations: const [
+        FontVariation('opsz', 32),
+        FontVariation('wght', 640),
+      ],
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+/// For taking something away, or a problem to fix.
+ButtonStyle dangerButton(ColorScheme cs) => FilledButton.styleFrom(
+    backgroundColor: cs.error, foregroundColor: cs.onError);
+
+/// The same, on a card's row.
+ButtonStyle smallDangerButton(ColorScheme cs) => dangerButton(cs).copyWith(
+    minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+    padding:
+        const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14)));
+
 const _subThemes = FlexSubThemesData(
   interactionEffects: true,
   defaultRadius: 10,
@@ -121,7 +146,8 @@ ThemeData _styled(ThemeData theme, Look look) {
           borderRadius: BorderRadius.circular(surfaces.menu)),
     ),
     appBarTheme: !surfaces.platform
-        ? null
+        ? theme.appBarTheme
+            .copyWith(titleTextStyle: titleStyle(text, cs.onSurface))
         : theme.appBarTheme.copyWith(
             centerTitle: ios,
             titleTextStyle: ios
@@ -409,8 +435,8 @@ ThemeData _build(
   // to start again from its main colour.
   var scheme = dynamic != null && look.palette == DynamicSchemeVariant.tonalSpot
       ? _withCardTones(dynamic)
-      : seedScheme(dynamic?.primary ?? (native ? own : seed ?? own),
-          brightness, look.palette);
+      : seedScheme(dynamic?.primary ?? (native ? own : seed ?? own), brightness,
+          look.palette);
   if (native) {
     final accent = _nativeAccent(look.style, dark);
     scheme = scheme.copyWith(
@@ -448,8 +474,15 @@ ThemeData _build(
               subThemesData: _subThemes))
       .toTheme;
   final text = (dark ? ThemeData.dark() : ThemeData.light()).textTheme;
+  final type = base.typography;
   return _styled(
       base.copyWith(
+        // Material's letter spacing is made for Roboto and leaves others gappy.
+        typography: look.font == AppFont.system
+            ? type
+            : type.copyWith(
+                englishLike: type.englishLike.apply(letterSpacingFactor: 0),
+                dense: type.dense.apply(letterSpacingFactor: 0)),
         colorScheme: cs,
         scaffoldBackgroundColor: page,
         textTheme: switch (look.font) {

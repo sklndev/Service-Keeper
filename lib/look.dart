@@ -66,6 +66,7 @@ class Look {
     this.cards = Finish.solid,
     this.buttons = Finish.solid,
     this.mutedCards = false,
+    this.fadeCards = false,
     this.statusStripe = true,
     this.styleColour = false,
     this.haptics = true,
@@ -97,6 +98,9 @@ class Look {
 
   /// Coloured cards in a soft version of their app's colour.
   final bool mutedCards;
+
+  /// An open coloured card loses its colour towards the bottom.
+  final bool fadeCards;
 
   /// The state's colour down the left of each card.
   final bool statusStripe;
@@ -130,6 +134,7 @@ class Look {
     Finish? cards,
     Finish? buttons,
     bool? mutedCards,
+    bool? fadeCards,
     bool? statusStripe,
     bool? styleColour,
     bool? haptics,
@@ -152,6 +157,7 @@ class Look {
         cards: cards ?? this.cards,
         buttons: buttons ?? this.buttons,
         mutedCards: mutedCards ?? this.mutedCards,
+        fadeCards: fadeCards ?? this.fadeCards,
         statusStripe: statusStripe ?? this.statusStripe,
         styleColour: styleColour ?? this.styleColour,
         haptics: haptics ?? this.haptics,
@@ -213,6 +219,7 @@ class Look {
         'cards': cards.name,
         'buttons': buttons.name,
         'mutedCards': mutedCards,
+        'fadeCards': fadeCards,
         'statusStripe': statusStripe,
         'styleColour': styleColour,
         'haptics': haptics,
@@ -257,6 +264,7 @@ class Look {
       cards: pick(Finish.values, 'cards', base.cards),
       buttons: pick(Finish.values, 'buttons', base.buttons),
       mutedCards: flag('mutedCards', base.mutedCards),
+      fadeCards: flag('fadeCards', base.fadeCards),
       statusStripe: flag('statusStripe', base.statusStripe),
       styleColour: flag('styleColour', base.styleColour),
       haptics: flag('haptics', base.haptics),

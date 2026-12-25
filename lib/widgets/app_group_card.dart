@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../theme.dart';
 import 'action_sheet.dart';
+import 'arrive.dart';
 import 'connected_choice.dart';
 import 'restart_border.dart';
 import '../look.dart';
@@ -100,13 +102,41 @@ class AppGroupCard extends StatelessWidget {
   }
 
   /// What reads on the app's colour, as it looks over the page.
-  Color _onApp(ThemeData theme) =>
-      ThemeData.estimateBrightnessForColor(Color.alphaBlend(
-                  Surfaces.ofTheme(theme).cardFill(theme.colorScheme, appColor),
-                  theme.scaffoldBackgroundColor)) ==
-              Brightness.dark
+  Color _onApp(ThemeData theme) => _inkOn(Color.alphaBlend(
+      Surfaces.ofTheme(theme).cardFill(theme.colorScheme, appColor),
+      theme.scaffoldBackgroundColor));
+
+  static Color _inkOn(Color fill) =>
+      ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
           ? Colors.white
           : Colors.black87;
+
+  /// A deep or pale version of the app's colour, whichever stands out on its
+  /// card, and what reads on it. Black or white would belong to no app.
+  static (Color, Color) accentOn(Color app, Color ink) {
+    final grey = HSLColor.fromColor(app).saturation < 0.12;
+    final tones = seedScheme(app, Brightness.light,
+        grey ? DynamicSchemeVariant.neutral : DynamicSchemeVariant.tonalSpot);
+    final deep = seedScheme(
+            app,
+            Brightness.dark,
+            grey
+                ? DynamicSchemeVariant.neutral
+                : DynamicSchemeVariant.tonalSpot)
+        .primaryContainer;
+    return ink == Colors.white
+        ? (tones.primaryContainer, deep)
+        : (deep, tones.primaryContainer);
+  }
+
+  bool _fades(Surfaces surfaces) =>
+      surfaces.fade && expanded && appColor != null;
+
+  /// Where a fading card ends up, over what lies under it.
+  Color _bottom(ThemeData theme) {
+    final fill = Surfaces.ofTheme(theme).cardFill(theme.colorScheme, appColor);
+    return fill.withValues(alpha: fill.a * 0.35);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -182,9 +212,21 @@ class AppGroupCard extends StatelessWidget {
                       size: 22, color: cs.onPrimary),
                 ),
               )
-            : KeyedSubtree(key: const ValueKey('icon'), child: avatar),
+            : ValueListenableBuilder(
+                key: const ValueKey('icon'),
+                valueListenable: iconsInFlight,
+                child: avatar,
+                builder: (context, flying, child) => Visibility.maintain(
+                    visible: !flying.contains(packageName), child: child!),
+              ),
       ),
     );
+
+    // The gradient lies under the whole card instead.
+    final fades = _fades(surfaces);
+    final top = fill;
+    if (fades) fill = Colors.transparent;
+    final accent = appColor == null ? null : accentOn(appColor!, fg);
 
     final header = Material(
       color: fill,
@@ -277,8 +319,8 @@ class AppGroupCard extends StatelessWidget {
                     (Icons.visibility, context.l10n.monitor),
                     (Icons.campaign_outlined, context.l10n.notify),
                   ],
-                  selectedColor: appColor == null ? null : fg,
-                  onSelectedColor: appColor,
+                  selectedColor: accent?.$1,
+                  onSelectedColor: accent?.$2,
                   color: appColor == null ? null : fg.withValues(alpha: 0.14),
                   onColor: appColor == null ? null : fg,
                 ),
@@ -288,7 +330,21 @@ class AppGroupCard extends StatelessWidget {
 
     final stripe = surfaces.stripe ? statusColor : null;
     final line = surfaces.divider(cs, last: last);
-    final content = _content(context, fill, header, mode, still);
+    var content = _content(context, fill, header, mode, still);
+    if (fades) {
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            // The name keeps the full colour.
+            stops: const [0.2, 1],
+            colors: [top, _bottom(theme)],
+          ),
+        ),
+        child: content,
+      );
+    }
     final corners = BorderRadius.vertical(
         top: Radius.circular(first ? surfaces.outer : surfaces.inner),
         bottom: Radius.circular(last ? surfaces.outer : surfaces.inner));
@@ -325,7 +381,11 @@ class AppGroupCard extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     // On a coloured card, whatever reads on that colour.
-    final ink = appColor == null ? cs.onSecondaryContainer : _onApp(theme);
+    final ink = appColor == null
+        ? cs.onSecondaryContainer
+        : _fades(Surfaces.of(context))
+            ? _inkOn(Color.alphaBlend(_bottom(theme), cs.surfaceContainerHigh))
+            : _onApp(theme);
     final fill =
         appColor == null ? cs.secondaryContainer : ink.withValues(alpha: 0.14);
     final shown = actions.take(2).toList();

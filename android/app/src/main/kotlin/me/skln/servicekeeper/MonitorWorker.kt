@@ -197,7 +197,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
         val notif = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -209,7 +209,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         nm.notify(notifId++, notif)
 
         val summary = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(applicationContext.appString(R.string.app_name))
             .setContentText(applicationContext.appString(R.string.service_restarts))
             .setGroup(GROUP_KEY)

@@ -38,6 +38,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _relaunchWaitForMedia = false;
   int _historyDays = 0;
   bool _notifications = true;
+  bool _askAccess = true;
 
   List<({String label, int minutes})> get _intervalPresets => [
         (label: context.l10n.duration5Minutes, minutes: 5),
@@ -76,6 +77,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     if (!mounted) return;
     setState(() {
       _notifications = notifications;
+      _askAccess = prefs.getBool('ask_new_access') ?? true;
       _historyDays = prefs.getInt(DatabaseService.historyDaysKey) ?? 0;
       _globalIntervalEnabled = intervalEnabled;
       _defaultInterval = interval;
@@ -315,6 +317,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                         note: l10n.notificationsNote,
                         value: _notifications,
                         onChanged: _setNotifications,
+                      ),
+                      SettingSwitch(
+                        icon: Icons.person_add_alt_outlined,
+                        title: l10n.askAccess,
+                        note: l10n.askAccessNote,
+                        value: _askAccess,
+                        onChanged: (v) async {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('ask_new_access', v);
+                          if (mounted) setState(() => _askAccess = v);
+                        },
                       ),
                     ]),
                 section('relaunch', Icons.restart_alt, l10n.appRelaunch,

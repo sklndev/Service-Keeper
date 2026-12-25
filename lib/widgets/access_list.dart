@@ -5,10 +5,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../theme.dart';
 import 'action_sheet.dart';
 import 'app_group_card.dart';
 import 'expressive_loader.dart';
 import 'm3e_dismissable/m3e_dismissible.dart';
+import 'panes.dart';
 import 'section_label.dart';
 import 'swipe_style.dart';
 import 'surfaces.dart';
@@ -95,6 +97,7 @@ class _AccessListState extends State<AccessList> {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final wide = Panes.fit(context);
     final apps = widget.apps;
     final watched = apps.where((a) => a.watched > 0).length;
     final revoked = apps.where((a) => a.revoked).length;
@@ -122,17 +125,10 @@ class _AccessListState extends State<AccessList> {
                     header: true,
                     child: Text(
                       title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontSize: 22,
-                        height: 1.15,
-                        letterSpacing: -0.4,
-                        fontWeight: FontWeight.w600,
-                        fontVariations: const [
-                          FontVariation('opsz', 32),
-                          FontVariation('wght', 640),
-                        ],
-                        color: revoked > 0 ? cs.error : cs.onSurface,
-                      ),
+                      style: titleStyle(
+                          theme.textTheme,
+                          revoked > 0 ? cs.error : cs.onSurface,
+                          wide ? 32 : 22),
                     ),
                   ),
                   if (apps.isNotEmpty)
@@ -179,43 +175,55 @@ class _AccessListState extends State<AccessList> {
     ].where((p) => p.$3.isNotEmpty).toList();
     final labelled = parts.length > 1;
 
-    return RefreshIndicator.noSpinner(
-      onRefresh: widget.onRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(child: header),
-          for (final notice in widget.notices)
-            SliverToBoxAdapter(child: notice),
-          if (apps.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: widget.loading
-                  ? const Center(child: ExpressiveLoader(size: 48))
-                  : _empty(context),
-            )
-          else
-            for (final (key, label, group, color) in parts)
-              ...foldingSection(
-                context,
-                id: key,
-                label: label,
-                count: group.length,
-                color: color,
-                labelled: labelled,
-                folded: _folded.contains(key),
-                onToggle: () => setState(() {
-                  if (!_folded.remove(key)) _folded.add(key);
-                }),
-                builder: (context) =>
-                    _run(context, group.toList(), watched: key != 'left'),
-              ),
-          SliverToBoxAdapter(
-            child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
+    final list = [
+      if (apps.isEmpty)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: widget.loading
+              ? const Center(child: ExpressiveLoader(size: 48))
+              : _empty(context),
+        )
+      else
+        for (final (key, label, group, color) in parts)
+          ...foldingSection(
+            context,
+            id: key,
+            label: label,
+            count: group.length,
+            color: color,
+            labelled: labelled,
+            folded: _folded.contains(key),
+            onToggle: () => setState(() {
+              if (!_folded.remove(key)) _folded.add(key);
+            }),
+            builder: (context) =>
+                _run(context, group.toList(), watched: key != 'left'),
           ),
-        ],
+      SliverToBoxAdapter(
+        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
       ),
-    );
+    ];
+    Widget scroll(List<Widget> above) => RefreshIndicator.noSpinner(
+          onRefresh: widget.onRefresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              for (final widget in above) SliverToBoxAdapter(child: widget),
+              ...list,
+            ],
+          ),
+        );
+
+    if (wide) {
+      return Panes(
+        left: ListView(
+          padding: EdgeInsets.zero,
+          children: [header, ...widget.notices],
+        ),
+        right: scroll([SizedBox(height: MediaQuery.paddingOf(context).top)]),
+      );
+    }
+    return scroll([header, ...widget.notices]);
   }
 
   Widget _empty(BuildContext context) {
@@ -259,6 +267,7 @@ class _AccessListState extends State<AccessList> {
     bool open(int i) =>
         i >= 0 && i < apps.length && _open.contains(apps[i].packageName);
     return M3EDismissibleCardColumn(
+      arrival: 0,
       itemCount: apps.length,
       itemBuilder: (context, i) => _card(context, apps[i],
           first: i == 0 || open(i) || open(i - 1),
@@ -326,11 +335,7 @@ class _AccessListState extends State<AccessList> {
       onGroupStateChanged: (mode) => widget.onMode(pkg, mode),
       trailing: app.revoked
           ? FilledButton(
-              style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  backgroundColor: cs.error,
-                  foregroundColor: cs.onError),
+              style: smallDangerButton(cs),
               onPressed: () => widget.onManage(pkg),
               child: Text(l10n.accessFix),
             )
@@ -343,8 +348,7 @@ class _AccessListState extends State<AccessList> {
           child: Column(
             children: [
               for (var i = 0; i < app.rows.length; i++) ...[
-                if (i > 0)
-                  SizedBox(height: Surfaces.of(context).rowGap),
+                if (i > 0) SizedBox(height: Surfaces.of(context).rowGap),
                 Material(
                   color: rowFill,
                   clipBehavior: Clip.antiAlias,

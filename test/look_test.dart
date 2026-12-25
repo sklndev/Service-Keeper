@@ -20,6 +20,7 @@ void main() {
       cards: Finish.liquid,
       buttons: Finish.frosted,
       mutedCards: true,
+      fadeCards: true,
       statusStripe: false,
       styleColour: true,
       haptics: false,

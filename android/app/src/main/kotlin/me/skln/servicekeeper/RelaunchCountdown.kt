@@ -119,7 +119,7 @@ internal object RelaunchCountdown {
             }
         }
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(title(context, names, left))
             .setContentText(text)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())

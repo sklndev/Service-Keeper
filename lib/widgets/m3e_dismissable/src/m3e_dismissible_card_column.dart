@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'm3e_dismissible_card_controller.dart';
 import 'm3e_dismissible_card_style.dart';
+import '../../arrive.dart';
 
 /// A dismissible M3E card list backed by a [Column] — the simplest variant,
 /// ideal for small, fixed-size lists (menus, settings groups, etc.).
@@ -44,8 +45,13 @@ class M3EDismissibleCardColumn extends StatefulWidget {
   /// Builder displayed when there are no items to show and no collapsing animations running.
   final WidgetBuilder? emptyBuilder;
 
+  /// Its cards rise into place one by one, starting as this one in line. Null
+  /// shows them at once.
+  final int? arrival;
+
   const M3EDismissibleCardColumn({
     super.key,
+    this.arrival,
     required this.itemCount,
     required this.itemBuilder,
     this.onDismiss,
@@ -144,7 +150,11 @@ class _M3EDismissibleCardColumnState extends State<M3EDismissibleCardColumn>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (int i = 0; i < slots.length; i++) buildSlot(context, i, visible),
+          for (int i = 0; i < slots.length; i++)
+            if (widget.arrival case final first?)
+              Arrive(order: first + i, child: buildSlot(context, i, visible))
+            else
+              buildSlot(context, i, visible),
         ],
       ),
     );

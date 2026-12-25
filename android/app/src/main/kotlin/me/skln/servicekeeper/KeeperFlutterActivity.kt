@@ -313,7 +313,7 @@ class KeeperFlutterActivity : FlutterActivity() {
                         android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
                     )
                     val notif = androidx.core.app.NotificationCompat.Builder(this, channelId)
-                        .setSmallIcon(android.R.drawable.ic_menu_manage)
+                        .setSmallIcon(R.drawable.ic_stat_keeper)
                         .setContentTitle(appString(R.string.shizuku_offline))
                         .setContentText(appString(R.string.shizuku_stopped))
                         .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)

@@ -53,6 +53,9 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
       })> _a11yServices = [];
   Set<String> _enabledKeys = {};
   Set<String> _monitoredKeys = {};
+
+  /// Apps the user went to give access to, in order to have them watched.
+  final _wanted = <String>{};
   Set<String> _notifOffKeys = {};
   Map<String, Uint8List?> _iconCache = {};
   Map<String, Color> _colorCache = {};
@@ -101,22 +104,6 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     var monKeys = await _storage.loadA11yMonitoredKeys();
     final notifOff = await _storage.loadA11yNotifOffKeys();
 
-    final newKeys = enabled
-        .where((k) =>
-            !monKeys.contains(k) &&
-            a11y.any((s) => '${s.packageName}/${s.serviceClass}' == k))
-        .toSet();
-    if (newKeys.isNotEmpty) {
-      monKeys = {...monKeys, ...newKeys};
-      for (final k in newKeys) {
-        final slash = k.indexOf('/');
-        if (slash >= 0) {
-          await _storage.addA11yMonitored(
-              k.substring(0, slash), k.substring(slash + 1));
-        }
-      }
-    }
-
     final validKeys =
         a11y.map((s) => '${s.packageName}/${s.serviceClass}').toSet();
     final staleKeys = monKeys.where((k) => !validKeys.contains(k)).toSet();
@@ -150,8 +137,11 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     final prev = Set<String>.from(_enabledKeys);
     final enabled = await _system.getEnabledAccessibilityServices();
     if (!mounted) return;
+    final stored = await _storage.loadA11yMonitoredKeys();
+    if (!mounted) return;
     final newlyEnabled = enabled
         .difference(prev)
+        .where((k) => _wanted.contains(k.split('/').first))
         .where((k) =>
             _a11yServices.any((s) => '${s.packageName}/${s.serviceClass}' == k))
         .toSet();
@@ -159,6 +149,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
         prev.difference(enabled).where(_monitoredKeys.contains).toSet();
     setState(() {
       _enabledKeys = enabled;
+      _monitoredKeys = stored;
       if (newlyEnabled.isNotEmpty)
         _monitoredKeys = {..._monitoredKeys, ...newlyEnabled};
       if (revoked.isNotEmpty)
@@ -325,6 +316,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
       ),
     );
     if (result == true && mounted) {
+      _wanted.add(packageName);
       await _system.openAccessibilitySettings(
           packageName: packageName, serviceClass: serviceClass);
     }
@@ -339,7 +331,8 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
     return reportIssue(
       context,
       loading: context.l10n.gatheringDiagnostics,
-      title: 'Accessibility service issue: ${serviceClass.split('.').last} ($packageName)',
+      title:
+          'Accessibility service issue: ${serviceClass.split('.').last} ($packageName)',
       body: (diag) => diag.buildExternalServiceReport(
         reportType: 'Accessibility Service',
         packageName: packageName,

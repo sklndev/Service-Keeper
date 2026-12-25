@@ -50,6 +50,9 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       })> _notifServices = [];
   Set<String> _enabledKeys = {};
   Set<String> _monitoredKeys = {};
+
+  /// Apps the user went to give access to, in order to have them watched.
+  final _wanted = <String>{};
   Set<String> _notifOffKeys = {};
   Map<String, Uint8List?> _iconCache = {};
   Map<String, Color> _colorCache = {};
@@ -99,22 +102,6 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     var monKeys = await _storage.loadNotifMonitoredKeys();
     final notifOff = await _storage.loadNotifListenerNotifOffKeys();
 
-    final newKeys = enabled
-        .where((k) =>
-            !monKeys.contains(k) &&
-            notif.any((s) => '${s.packageName}/${s.serviceClass}' == k))
-        .toSet();
-    if (newKeys.isNotEmpty) {
-      monKeys = {...monKeys, ...newKeys};
-      for (final k in newKeys) {
-        final slash = k.indexOf('/');
-        if (slash >= 0) {
-          await _storage.addNotifMonitored(
-              k.substring(0, slash), k.substring(slash + 1));
-        }
-      }
-    }
-
     final validKeys =
         notif.map((s) => '${s.packageName}/${s.serviceClass}').toSet();
     final staleKeys = monKeys.where((k) => !validKeys.contains(k)).toSet();
@@ -149,8 +136,11 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     final prev = Set<String>.from(_enabledKeys);
     final enabled = await _system.getEnabledNotificationListeners();
     if (!mounted) return;
+    final stored = await _storage.loadNotifMonitoredKeys();
+    if (!mounted) return;
     final newlyEnabled = enabled
         .difference(prev)
+        .where((k) => _wanted.contains(k.split('/').first))
         .where((k) => _notifServices
             .any((s) => '${s.packageName}/${s.serviceClass}' == k))
         .toSet();
@@ -158,6 +148,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         prev.difference(enabled).where(_monitoredKeys.contains).toSet();
     setState(() {
       _enabledKeys = enabled;
+      _monitoredKeys = stored;
       if (newlyEnabled.isNotEmpty)
         _monitoredKeys = {..._monitoredKeys, ...newlyEnabled};
       if (revoked.isNotEmpty)
@@ -295,6 +286,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       ),
     );
     if (result == true && mounted) {
+      _wanted.add(packageName);
       await _system.openNotificationListenerSettings(
           packageName: packageName, serviceClass: serviceClass);
     }
@@ -309,7 +301,8 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     return reportIssue(
       context,
       loading: context.l10n.gatheringDiagnostics,
-      title: 'Notification listener issue: ${serviceClass.split('.').last} ($packageName)',
+      title:
+          'Notification listener issue: ${serviceClass.split('.').last} ($packageName)',
       body: (diag) => diag.buildExternalServiceReport(
         reportType: 'Notification Listener',
         packageName: packageName,
