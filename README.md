@@ -17,9 +17,13 @@ An Android app that watches background services and restarts them when the syste
 
 </div>
 
+> **AI disclosure:** this project was built with significant AI assistance (Claude). All code has been reviewed and tested on a physical device (Android 16, API 36).
+
 | Services | Per-app colors | Accessibility | Notifications |
 |:---:|:---:|:---:|:---:|
 | <img width="200" src="fastlane/metadata/android/en-US/images/1.jpg" alt="Monitored services grouped by app"> | <img width="200" src="fastlane/metadata/android/en-US/images/5.jpg" alt="Service list in dark mode with app colors"> | <img width="200" src="fastlane/metadata/android/en-US/images/8.jpg" alt="Accessibility services tab"> | <img width="200" src="fastlane/metadata/android/en-US/images/7.jpg" alt="Notification listeners tab"> |
+| **All apps at a glance** | **Colors in light mode** | **Menu of an app** | **Dark without colors** |
+| <img width="200" src="fastlane/metadata/android/en-US/images/2.jpg" alt="Collapsed list of all monitored apps"> | <img width="200" src="fastlane/metadata/android/en-US/images/3.jpg" alt="Service list in light mode with app colors"> | <img width="200" src="fastlane/metadata/android/en-US/images/4.jpg" alt="App menu with settings, add services, restart all and history"> | <img width="200" src="fastlane/metadata/android/en-US/images/6.jpg" alt="Service list in dark mode without app colors"> |
 
 ## What it watches
 
@@ -31,7 +35,7 @@ An Android app that watches background services and restarts them when the syste
 
 - Check every 5 minutes up to every 4 hours, set per service
 - Turn restart alerts on or off per service
-- A history of every stop, restart attempt and result
+- An audit log with the time of every stop, restart attempt and result
 - Monitoring continues after a reboot and after app updates
 - Back up your monitors, settings and history as a file and restore them
 - English and Simplified Chinese
@@ -96,7 +100,7 @@ flowchart LR
 
 **Service detection:** the output of `dumpsys activity services` is read with a regex that handles the standard format and the one of Android 16, which adds ` c:<caller>` before `}`.
 
-**Idle detection:** the activity timer comes from `dumpsys power`, because taps and scrolls reset it directly. `UsageEvents` does not fire reliably during longer scrolling. The lock state comes from `KeyguardManager.isKeyguardLocked`, and waiting relaunches run on the next `ACTION_USER_PRESENT`.
+**Relaunch and idle detection:** the app in the foreground is remembered first, then the target is opened, and after a short wait you are switched back. For "No app open" the foreground app is compared with the launcher. For "No activity for a while" the activity timer of `PowerManager` is read from `dumpsys power`, because taps and scrolls reset it directly. `UsageEvents` does not fire reliably during longer scrolling. The lock state comes from `KeyguardManager.isKeyguardLocked`, and waiting relaunches run on the next `ACTION_USER_PRESENT`.
 
 **Libraries:** Flutter, Kotlin, Shizuku, WorkManager, sqflite (history), flutter_local_notifications and palette_generator (app colors).
 
@@ -134,7 +138,7 @@ Apps that protect themselves strongly may ignore the restart command.
 <summary>Shizuku stops or wireless debugging disconnects</summary>
 
 - Turn on **Start on boot** in Shizuku and exclude it from battery optimization
-- Some phones turn wireless debugging off with the screen. Start Shizuku over USB instead, or turn on **Stay awake** in Developer Options while you start it
+- Some phones turn wireless debugging off with the screen. Start Shizuku over USB instead (you need the cable after every reboot), or turn on **Stay awake** in Developer Options while you start it
 - On a rooted phone, Shizuku can run in root mode
 
 Service Keeper shows a banner while Shizuku is down. The checks keep running and restarts work again once it is back.
@@ -153,14 +157,23 @@ Service Keeper shows a banner while Shizuku is down. The checks keep running and
 <details>
 <summary>The app crashes</summary>
 
-Update to the [latest version](https://github.com/sklndev/Service-Keeper/releases) first. After a crash, the next start shows the crash log and can open it as a prepared [GitHub issue](https://github.com/sklndev/Service-Keeper/issues). If it keeps crashing, clear the app data in the Android settings.
+Update to the [latest version](https://github.com/sklndev/Service-Keeper/releases) first. After a crash, the next start shows the crash log and can open it as a prepared [GitHub issue](https://github.com/sklndev/Service-Keeper/issues). If it keeps crashing, clear the app data in the Android settings. The app needs Android 8.0 (API 26) or newer.
+
+</details>
+
+<details>
+<summary>Root, Shizuku and privacy</summary>
+
+- **Root is not needed.** Shizuku can be started through wireless debugging on any Android device.
+- **Why Shizuku:** Android does not let normal apps restart services or turn accessibility services back on. Shizuku runs these commands without root.
+- **No data is collected.** The app has no network permission and works fully offline. You can check that in the source code or in the app's permissions.
 
 </details>
 
 <details>
 <summary>Battery use and system services</summary>
 
-Checks are short and run through WorkManager at the interval you set, so battery use is small. Service Keeper is made for services of installed apps. Android manages its own system services.
+Checks are short and run through WorkManager at the interval you set, so battery use is small. The app respects Doze, and wake locks keep checks from being delayed. Service Keeper is made for services of installed apps. Android manages its own system services.
 
 </details>
 
@@ -180,7 +193,7 @@ Missing something? [Open an issue](https://github.com/sklndev/Service-Keeper/iss
 
 ## Contributing
 
-Bug reports, translations and pull requests are welcome, the steps are in [CONTRIBUTING.md](CONTRIBUTING.md). Please test on a real phone, emulators don't support Shizuku.
+Bug reports, translations and pull requests are welcome, the steps are in [CONTRIBUTING.md](CONTRIBUTING.md). Please test on a real phone, emulators don't support Shizuku. Follow the existing Dart and Kotlin style, comment complex logic and update the docs if needed.
 
 ```bash
 git clone https://github.com/sklndev/Service-Keeper.git
@@ -191,10 +204,12 @@ flutter build apk --release          # release APK
 flutter build appbundle --release    # Play Store bundle
 ```
 
-This project was built with significant AI assistance (Claude), an approach often called vibe coding. All code was reviewed and tested on a physical device with Android 16. Thanks to [Shizuku](https://github.com/RikkaApps/Shizuku), which makes this possible without root, and to the Flutter and Kotlin communities.
+The app was prototyped and developed with heavy use of Claude as an AI pair programmer, an approach often called vibe coding. If you find bugs, [open an issue](https://github.com/sklndev/Service-Keeper/issues). Thanks to [Shizuku](https://github.com/RikkaApps/Shizuku), which makes this possible without root, and to the Flutter and Kotlin communities.
+
+If Service Keeper helps you, a ⭐ helps others find it.
 
 <div align="center"><sub>
 
-[GPL v3 or later](LICENSE) | Copyright © 2025 Shaun Kleyn
+[Report a bug](https://github.com/sklndev/Service-Keeper/issues/new?labels=bug) | [Request a feature](https://github.com/sklndev/Service-Keeper/issues/new?labels=enhancement) | [GPL v3 or later](LICENSE) | Copyright © 2025 Shaun Kleyn
 
 </sub></div>
