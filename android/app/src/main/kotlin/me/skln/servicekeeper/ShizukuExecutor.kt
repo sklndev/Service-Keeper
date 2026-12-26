@@ -78,7 +78,9 @@ object ShizukuExecutor {
     fun startServiceDetailed(
         context: Context,
         service: PendingRelaunchQueue.Entry,
-        appRestartEnabled: Boolean = false
+        appRestartEnabled: Boolean = false,
+        /** Asked for by hand, so the app opens now instead of waiting its turn. */
+        byHand: Boolean = false
     ): StartResult {
         val packageName = service.packageName
         val serviceClass = service.serviceClass
@@ -98,6 +100,10 @@ object ShizukuExecutor {
             // Accessibility services cannot be started via am, toggle the settings key instead.
             val a11y = tryAccessibilityToggle(packageName, serviceClass)
             if (a11y.ok) return a11y
+
+            if (byHand && appRestartEnabled && relaunchApp(context, packageName)) {
+                return StartResult(true, "restart method: app launch")
+            }
 
             val hopeless = UnstartableServices.noteFailure(context, packageName, serviceClass, appRestartEnabled)
             val queued = appRestartEnabled && !hopeless

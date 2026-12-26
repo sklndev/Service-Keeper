@@ -1,0 +1,3 @@
+- The widget is now marked beta, with a button to report problems
+- Its Restart button restarts at once
+- Fixes for its size and list icons
