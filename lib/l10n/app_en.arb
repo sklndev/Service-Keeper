@@ -934,7 +934,7 @@
   "helpRelaunchTitle": "Opening the app",
   "helpRelaunchText": "Some services only come back if their app is opened. You get a 10 second countdown with Now, Snooze and Cancel. Choose when this may happen under App relaunch.",
   "helpUnstartableTitle": "Can’t be started",
-  "helpUnstartableText": "Some services can only be started by their own app. They are marked and left alone.",
+  "helpUnstartableText": "Some services can only be started by their own app. They are marked and left alone. With app relaunch on, they are tried again after a day, a reboot or a manual restart.",
   "helpTopicHistory": "History",
   "helpDayTitle": "Day",
   "helpDayText": "Every restart on one dial. The arrows step through earlier days.",

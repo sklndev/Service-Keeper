@@ -514,7 +514,7 @@
   "helpRelaunchTitle": "打开应用",
   "helpRelaunchText": "有些服务只有打开应用才能恢复。会有 10 秒倒计时，可选择立即、稍后或取消。可在“应用重启”中设置时机。",
   "helpUnstartableTitle": "无法启动",
-  "helpUnstartableText": "有些服务只能由其应用启动。它们会被标记并保持不动。",
+  "helpUnstartableText": "有些服务只能由其应用启动。它们会被标记并保持不动。开启应用重新启动后，一天后、手机重启后或手动重启时会再次尝试。",
   "helpTopicHistory": "历史",
   "helpDayTitle": "按天",
   "helpDayText": "一天内的所有重启。箭头可查看更早的日期。",
