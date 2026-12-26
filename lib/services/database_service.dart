@@ -217,7 +217,12 @@ class DatabaseService {
 
   /// Import pending events written by the native side into the audit_log table,
   /// then clear the queue from SharedPreferences.
-  Future<void> importPendingEvents() async {
+  Future<void> importPendingEvents() =>
+      _importing ??= _importPending().whenComplete(() => _importing = null);
+
+  Future<void>? _importing;
+
+  Future<void> _importPending() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final rows = await readPendingEvents(prefs);
