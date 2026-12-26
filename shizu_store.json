@@ -18,7 +18,7 @@
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg",
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/10.jpg"
   ],
-  "version_name": "2.0.0",
+  "version_name": "2.0.1",
   "min_sdk": 26,
   "target_sdk": 35,
   "license": "GPL-3.0-or-later",
@@ -39,7 +39,7 @@
   "icon_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/android/app/src/main/res/playstore-icon.png",
   "banner_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/featureGraphic.png",
   "repo_url": "https://github.com/sklndev/Service-Keeper",
-  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v2.0.0/app-release.apk",
+  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v2.0.1/app-release.apk",
   "has_ads": false,
   "developer": {
     "name": "Shaun Kleyn",
@@ -49,6 +49,6 @@
       "github": "https://github.com/sklndev"
     }
   },
-  "changelog": "A major redesign.\n\n- One dial showing the last 24 hours, and how long things were down\n- Home screen widget\n- Week view that finds when an app keeps stopping\n- Add apps in one tap\n- Six styles, liquid glass and many look settings\n- Help page, automatic backups, relaunch snooze\n- Optional update check, off by default (adds the internet permission)\n\nYour apps, history and settings carry over.",
-  "version_code": 11
+  "changelog": "- A service that could not be started is tried again, with app relaunch on\n- The dial updates on its own after a restart\n- The iOS style uses liquid glass and a mesh background\n- Oreo and KitKat have the Roboto of their day\n- Border opacity can be reset",
+  "version_code": 12
 }
