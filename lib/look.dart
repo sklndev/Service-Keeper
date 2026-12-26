@@ -42,7 +42,14 @@ enum Finish { solid, frosted, liquid }
 
 enum Backdrop { plain, gradient, mesh, moving }
 
-enum AppFont { inter, system, custom }
+enum AppFont { inter, system, custom, kitkat, oreo }
+
+/// The face a style comes with. iOS's own may only ship on Apple's systems.
+AppFont _ownFont(AppStyle style) => switch (style) {
+      AppStyle.kitkat => AppFont.kitkat,
+      AppStyle.oreo => AppFont.oreo,
+      _ => AppFont.inter,
+    };
 
 /// What a swipe on an app's card does.
 enum SwipeChoice { restart, history, settings, off, remove, none }
@@ -217,8 +224,6 @@ class Look {
       AppStyle.oreo => (NavStyle.oreo, solid, solid),
       AppStyle.kitkat => (NavStyle.kitkat, solid, solid),
     };
-    final old = style.isOld;
-    final wasOld = this.style.isOld;
     final colourful = backdrop == Backdrop.mesh || backdrop == Backdrop.moving;
     return copyWith(
       style: style,
@@ -227,11 +232,11 @@ class Look {
       buttons: buttons,
       glassTilt: true,
       styleColour: style.isPlatform,
-      font: old && font == AppFont.inter
-          ? AppFont.system
-          : wasOld && !old && font == AppFont.system
-              ? AppFont.inter
-              : font,
+      // A font the user chose stays. 2.0.0 gave the old styles the system's.
+      font: font == _ownFont(this.style) ||
+              this.style.isOld && font == AppFont.system
+          ? _ownFont(style)
+          : font,
       backdrop: switch (style) {
         // Glass only shows with colour behind it.
         AppStyle.ios => Backdrop.mesh,

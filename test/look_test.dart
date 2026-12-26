@@ -64,5 +64,10 @@ void main() {
           (mine.seed, mine.font, false));
     }
     expect(mine.withStyle(AppStyle.frosted).backdrop, Backdrop.mesh);
+    final kitkat = mine.withStyle(AppStyle.kitkat);
+    expect(kitkat.font, AppFont.kitkat);
+    expect(kitkat.withStyle(AppStyle.oreo).font, AppFont.oreo);
+    const chosen = Look(font: AppFont.system);
+    expect(chosen.withStyle(AppStyle.kitkat).font, AppFont.system);
   });
 }

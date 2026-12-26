@@ -499,7 +499,7 @@ ThemeData _build(
   return _styled(
       base.copyWith(
         // Material's letter spacing is made for Roboto and leaves others gappy.
-        typography: look.font == AppFont.system
+        typography: look.font != AppFont.inter && look.font != AppFont.custom
             ? type
             : type.copyWith(
                 englishLike: type.englishLike.apply(letterSpacingFactor: 0),
@@ -511,6 +511,8 @@ ThemeData _build(
           AppFont.custom => text.apply(
               fontFamily: customFontFamily,
               fontFamilyFallback: const ['Inter']),
+          AppFont.kitkat => text.apply(fontFamily: 'RobotoKitKat'),
+          AppFont.oreo => text.apply(fontFamily: 'RobotoOreo'),
           AppFont.system => text,
         },
         snackBarTheme: base.snackBarTheme.copyWith(

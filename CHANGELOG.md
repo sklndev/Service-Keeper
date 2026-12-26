@@ -2,8 +2,10 @@
 
 ## [Unreleased]
 
+- Border opacity has a button that puts it back to its default.
 - The iOS style now sets liquid glass cards and a mesh background.
 - Choosing any style turns "Shine follows tilt" back on.
+- Android 8 Oreo and 4.4 KitKat come with the Roboto of their day.
 
 ## [2.0.0] - 2026-12-26
 

@@ -20,6 +20,9 @@ import 'smooth_size.dart';
 import 'keeper_dialog.dart';
 
 /// Colours to start from. Null is the app's own.
+/// A colour needs more than the grey line to show.
+const _appBorderOpacity = 0.6;
+
 const _seeds = <int?>[
   null,
   0xFF3E7D34, // forest
@@ -257,6 +260,8 @@ const _seeds = <int?>[
         options: [
           (AppFont.inter, 'Inter', null),
           (AppFont.system, l10n.lookFontSystem, null),
+          (AppFont.oreo, 'Roboto', null),
+          (AppFont.kitkat, 'Roboto 2013', null),
           (AppFont.custom, l10n.lookFontOwn, l10n.lookFontOwnShort),
         ],
         onChanged: (font) async {
@@ -314,13 +319,16 @@ const _seeds = <int?>[
             onChanged: (v) => saveLook(look.copyWith(
                 appBorder: v,
                 borderOpacity: v
-                    ? math.max(look.borderOpacity, 0.6)
-                    : math.min(look.borderOpacity, 0.07))),
+                    ? math.max(look.borderOpacity, _appBorderOpacity)
+                    : math.min(
+                        look.borderOpacity, const Look().borderOpacity))),
           ),
           SettingSlider(
             icon: Icons.line_weight,
             title: l10n.lookBorderOpacity,
             value: look.borderOpacity,
+            resetTo:
+                look.appBorder ? _appBorderOpacity : const Look().borderOpacity,
             max: 1,
             divisions: 100,
             live: true,
