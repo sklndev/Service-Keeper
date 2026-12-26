@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -19,7 +20,7 @@ class WidgetList : RemoteViewsService() {
     private class Rows(private val context: Context) : RemoteViewsFactory {
         private var rows = emptyList<WidgetRow>()
         private var look = WidgetLook.load(context)
-        private val icons = mutableMapOf<String, Bitmap?>()
+        private val icons = mutableMapOf<String, Icon?>()
         private lateinit var light: WatchColors
         private lateinit var night: WatchColors
 
@@ -55,15 +56,21 @@ class WidgetList : RemoteViewsService() {
                 colour(R.id.time) { it.soft }
                 colour(R.id.app) { if (row.failed) it.bad else it.ink }
                 colour(R.id.times) { it.soft }
+                // Named by resource, not sent as a picture: a launcher gave rows each other's pictures.
                 val icon = if (look.icons) icon(row.pkg) else null
                 setViewVisibility(R.id.icon, if (icon == null) View.GONE else View.VISIBLE)
-                if (icon != null) setImageViewBitmap(R.id.icon, icon)
+                if (icon != null) setImageViewIcon(R.id.icon, icon)
                 setOnClickFillInIntent(R.id.row, Intent())
             }
         }
 
-        private fun icon(pkg: String): Bitmap? = icons.getOrPut(pkg) {
-            context.appIcon(pkg, (20 * context.resources.displayMetrics.density).toInt())
+        private fun icon(pkg: String): Icon? = icons.getOrPut(pkg) {
+            try {
+                val id = context.packageManager.getApplicationInfo(pkg, 0).icon
+                if (id == 0) null else Icon.createWithResource(pkg, id)
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 }

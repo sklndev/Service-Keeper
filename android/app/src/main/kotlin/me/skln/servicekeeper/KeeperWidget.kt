@@ -12,7 +12,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.util.SizeF
 import android.widget.RemoteViews
+import org.json.JSONArray
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -35,13 +38,22 @@ class KeeperWidget : AppWidgetProvider() {
         }
         if (intent.action != RESTART) return
         restartingUntil = System.currentTimeMillis() + RESTART_SHOWN_MS
-        MonitorWorker.runNowForAll(context)
         refresh(context)
-        // If nothing came of it, the button has to come back.
-        handler.postDelayed({ refresh(context.applicationContext) }, RESTART_SHOWN_MS + 500)
+        val app = context.applicationContext
+        val pending = goAsync()
+        Thread {
+            try {
+                restartStopped(app)
+            } finally {
+                restartingUntil = 0
+                refresh(app)
+                pending.finish()
+            }
+        }.start()
     }
 
     companion object {
+        private const val TAG = "KeeperWidget"
         private const val RESTART = "me.skln.servicekeeper.WIDGET_RESTART"
         private const val PICK = "me.skln.servicekeeper.WIDGET_PICK"
         private const val PART = "part"
@@ -89,6 +101,26 @@ class KeeperWidget : AppWidgetProvider() {
         private fun ids(context: Context): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, KeeperWidget::class.java))
 
+        /** Starts what is stopped, as a restart by hand does in the app. */
+        private fun restartStopped(context: Context) {
+            val stopped = WatchDay.load(context).stoppedKeys
+            val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(SERVICES_KEY, "[]")
+            val list = try { JSONArray(raw) } catch (_: Exception) { return }
+            for (i in 0 until list.length()) {
+                val it = list.getJSONObject(i)
+                val pkg = it.getString("packageName")
+                val cls = it.getString("serviceClass")
+                if ("$pkg/$cls" !in stopped) continue
+                RelaunchHolds.clear(context, pkg)
+                val label = it.getString("displayLabel")
+                val entry = PendingRelaunchQueue.Entry(pkg, cls, label, it.optBoolean("notificationsEnabled", true))
+                val start = ShizukuExecutor.startServiceDetailed(
+                    context, entry, it.optBoolean("appRestartEnabled", false), byHand = true)
+                AuditQueue.append(context, pkg, cls, label,
+                    if (start.ok) "RESTART_SUCCESS" else "RESTART_FAILED", "MANUAL", start.detail)
+            }
+        }
+
         /** Draws it afresh, once for changes that come close together. */
         fun refresh(context: Context) {
             stale = true
@@ -100,8 +132,38 @@ class KeeperWidget : AppWidgetProvider() {
             handler.post {
                 waiting?.let(handler::removeCallbacks)
                 waiting = Runnable {
-                    if (ids(app).isNotEmpty()) Thread { try { drawAll(app) } catch (_: Exception) {} }.start()
+                    if (ids(app).isNotEmpty()) Thread {
+                        try { drawAll(app) } catch (e: Exception) { Log.w(TAG, "widget not drawn", e) }
+                    }.start()
                 }.also { handler.postDelayed(it, 700) }
+            }
+        }
+
+        /** For a problem report: the phone, each widget's size and settings, and what drawing it logged. */
+        fun report(context: Context): String {
+            val manager = AppWidgetManager.getInstance(context)
+            val home = context.packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+            val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+            val density = context.resources.displayMetrics.density
+            val log = try {
+                // An app may always read its own lines.
+                Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-t", "200", "-s", TAG)).inputStream
+                    .bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                ""
+            }
+            return buildString {
+                appendLine("Service Keeper $version")
+                appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+                appendLine("Launcher: $home, density $density")
+                appendLine("Look: ${WidgetLook.load(context)}")
+                @Suppress("DEPRECATION")
+                for (id in ids(context)) {
+                    val options = manager.getAppWidgetOptions(id)
+                    appendLine("Widget $id: ${options.keySet().sorted().joinToString { "$it=${options.get(it)}" }}")
+                }
+                appendLine().append(log)
             }
         }
 
@@ -130,9 +192,19 @@ class KeeperWidget : AppWidgetProvider() {
             context: Context, id: Int, day: WatchDay, words: WatchWords, look: WidgetLook, options: Bundle,
         ): RemoteViews {
             val dp = context.resources.displayMetrics.density
-            // The size while the phone is upright. Turned sideways the launcher scales it.
-            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150).coerceIn(110, 600)
-            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150).coerceIn(56, 400)
+            // The size while the phone is upright. Turned sideways the launcher scales it. Android 12
+            // lists the sizes, which some launchers keep right when the two older numbers are stale.
+            @Suppress("DEPRECATION")
+            val upright = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.maxByOrNull { it.height }
+            } else {
+                null
+            }
+            val older = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 150) to
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
+            Log.i(TAG, "widget $id is $upright, older options $older")
+            val width = (upright?.width?.toInt() ?: older.first).coerceIn(110, 600)
+            val height = (upright?.height?.toInt() ?: older.second).coerceIn(56, 400)
             val shape = when {
                 look.shape == "timeline" -> if (height < 130) WatchFace.Shape.LINE else WatchFace.Shape.STACK
                 width < height * 1.6 -> WatchFace.Shape.ROUND

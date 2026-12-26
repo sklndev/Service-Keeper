@@ -61,6 +61,15 @@ class SystemService {
   }
 
   /// Asks the launcher to place the widget. False if it can't.
+  /// The phone and widget details for a problem report.
+  Future<String> widgetReport() async {
+    try {
+      return await _channel.invokeMethod<String>('widgetReport') ?? '';
+    } on PlatformException catch (e) {
+      return '$e';
+    }
+  }
+
   Future<bool> pinWidget() async {
     try {
       return await _channel.invokeMethod<bool>('pinWidget') ?? false;

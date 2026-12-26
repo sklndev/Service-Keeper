@@ -122,7 +122,7 @@ Android stops background apps to save battery. Service Keeper notices and starts
 - ♿ **Keeps access on**: puts accessibility and notification access back when it is taken away, and asks about new apps that get it
 - 🌀 **Finds the pattern**: the week view shows the hour an app keeps stopping at
 - ➕ **Adds apps in one tap**, or lets you pick services one by one
-- 🏠 **Home screen widget** with a Restart button
+- 🏠 **Home screen widget** (beta) with a Restart button. If it looks wrong, send its log from Settings, Home screen widget
 - 🎯 **Careful relaunching**: only when you allow it, after a countdown you can snooze, then back to what you were doing
 - 💾 **Automatic backups** to folders you choose
 - ❓ **Help built in**, in English or Simplified Chinese
