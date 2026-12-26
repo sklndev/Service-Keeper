@@ -1,0 +1,11 @@
+A major redesign.
+
+- One dial showing the last 24 hours, and how long things were down
+- Home screen widget
+- Week view that finds when an app keeps stopping
+- Add apps in one tap
+- Six styles, liquid glass and many look settings
+- Help page, automatic backups, relaunch snooze
+- Optional update check, off by default (adds the internet permission)
+
+Your apps, history and settings carry over.

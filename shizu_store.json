@@ -1,23 +1,22 @@
 {
   "schema_version": 1,
-
   "app_name": "Service Keeper",
   "package_name": "me.skln.servicekeeper",
   "category": "System Tools",
-  "short_description": "Keeps background services, accessibility & notification listeners alive via Shizuku.",
-  "detailed_description": "Service Keeper monitors background services, accessibility services, and notification listeners killed or disabled by the system, and automatically restarts or re-enables them using Shizuku for privileged shell access (no root required).\n\n**Key Features:**\n- Monitors background services and restarts them the moment they're killed.\n- Monitors accessibility services and re-enables them if Android revokes access.\n- Monitors notification listeners and re-enables them if disabled by the system.\n- Configurable per-service check interval (5 minutes to 4+ hours).\n- Full timestamped audit log of every detected stop, restart attempt, and outcome.\n- Reschedules all monitors automatically after device reboot.\n- Per-app toggle for restart notifications.\n- App relaunch that restores whatever app you were using afterward, with configurable timing (always, only when idle, only when locked, etc.).\n\nDoes not require or request any network permissions and does not collect or transmit any data.",
+  "short_description": "Restarts the background services Android kills, using Shizuku. No root.",
+  "detailed_description": "Android stops background apps to save battery. Service Keeper notices and starts them again, using Shizuku for the permission to do so. No root needed.\n\nWhat it does:\n\n- Restarts background services the moment Android kills them\n- Puts accessibility and notification access back when it is taken away\n- Shows the last 24 hours on one dial: what stopped, when and for how long\n- Finds the hour an app keeps stopping at, in the week view of History\n- Home screen widget with a Restart button\n- Add apps with one tap, or pick their services one by one\n- Scheduled checks as a safety net, and everything resumes after a reboot\n- Relaunches an app only when you allow it, after a countdown you can snooze, then returns you to what you were doing\n- Automatic backups to folders you choose\n\nMake it yours:\n\n- Six styles: Material 3 Expressive, Material, iOS, Frosted, Android 8 Oreo and Android 4.4 KitKat\n- Liquid glass, wallpaper colours, your own colours, pure black\n- English and Simplified Chinese\n\nRequirements:\n\n- Android 8.0 (API 26) or newer\n- Shizuku, installed and running (started through Wireless debugging, ADB or root)\n\nNo analytics, no ads, and your data stays on your device. The internet permission is only used to check GitHub for a new version, which is off by default.",
   "developer_message": "Built to stop Android from silently killing the background services I actually need running. Open source, feedback and issues welcome.",
   "screenshots": [
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/1.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/2.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/3.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/4.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/5.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/6.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/7.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/8.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/9.jpg",
-    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/10.jpg"
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/7.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/8.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg",
+    "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/10.jpg"
   ],
   "version_name": "1.1.5",
   "min_sdk": 26,
@@ -25,7 +24,6 @@
   "license": "GPL-3.0-or-later",
   "requires_shizuku": true,
   "open_source": true,
-
   "tags": [
     "shizuku",
     "service-monitor",
@@ -34,16 +32,15 @@
     "accessibility",
     "notification-listener",
     "android",
-    "automation"
+    "automation",
+    "widget",
+    "material-you"
   ],
-
   "icon_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/android/app/src/main/res/playstore-icon.png",
   "banner_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/featureGraphic.png",
   "repo_url": "https://github.com/sklndev/Service-Keeper",
   "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v1.1.5/app-release.apk",
-
   "has_ads": false,
-
   "developer": {
     "name": "Shaun Kleyn",
     "account_url": "https://github.com/sklndev",
@@ -51,5 +48,7 @@
     "socials": {
       "github": "https://github.com/sklndev"
     }
-  }
+  },
+  "changelog": "A major redesign.\n\n- One dial showing the last 24 hours, and how long things were down\n- Home screen widget\n- Week view that finds when an app keeps stopping\n- Add apps in one tap\n- Six styles, liquid glass and many look settings\n- Help page, automatic backups, relaunch snooze\n- Optional update check, off by default (adds the internet permission)\n\nYour apps, history and settings carry over.",
+  "version_code": 11
 }

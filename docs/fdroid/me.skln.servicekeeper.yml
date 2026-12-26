@@ -1,0 +1,39 @@
+Categories:
+  - System
+License: GPL-3.0-or-later
+AuthorName: Shaun Kleyn
+SourceCode: https://github.com/sklndev/Service-Keeper
+IssueTracker: https://github.com/sklndev/Service-Keeper/issues
+Changelog: https://github.com/sklndev/Service-Keeper/blob/HEAD/CHANGELOG.md
+
+AutoName: Service Keeper
+
+RepoType: git
+Repo: https://github.com/sklndev/Service-Keeper.git
+
+Builds:
+  - versionName: 2.0.0
+    versionCode: 11
+    commit: TAG_COMMIT
+    output: build/app/outputs/flutter-apk/app-release.apk
+    srclibs:
+      - flutter@stable
+    prebuild:
+      - flutterVersion=$(sed -n -E "s/.*flutter-version:\ '(.*)'/\1/p" .github/workflows/release.yml)
+      - '[[ $flutterVersion ]]'
+      - git -C $$flutter$$ checkout -f $flutterVersion
+      - sed -i -e '/signingConfig /d' android/app/build.gradle
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter config --no-analytics
+      - $$flutter$$/bin/flutter pub get
+    scandelete:
+      - .pub-cache
+    build:
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      - $$flutter$$/bin/flutter build apk --release
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[\d.]+$
+UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+CurrentVersion: 2.0.0
+CurrentVersionCode: 11
