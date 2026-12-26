@@ -20,6 +20,8 @@ internal class WatchDay(
     val stopped: List<String>,
     private val events: List<Event>,
     val outages: List<Outage>,
+    /** The stopped services as "pkg/cls". */
+    val stoppedKeys: Set<String> = emptySet(),
 ) {
     class Event(val at: LocalDateTime, val pkg: String, val cls: String, val type: String)
 
@@ -34,7 +36,10 @@ internal class WatchDay(
     fun age(at: LocalDateTime): Float =
         (Duration.between(start, at).toMillis() / (24 * 3_600_000f)).coerceIn(0f, 1f)
 
-    val restarts: List<Event> = events.filter { it.type.startsWith("RESTART_") && !it.at.isBefore(start) }
+    /** How each try ended. The try itself is not counted, as in the app. */
+    val restarts: List<Event> = events.filter {
+        (it.type == "RESTART_SUCCESS" || it.type == "RESTART_FAILED") && !it.at.isBefore(start)
+    }
     val done get() = restarts.count { it.type == "RESTART_SUCCESS" }
 
     /** Restarts of each of the day's 96 quarter hours, oldest first. */
@@ -83,8 +88,9 @@ internal class WatchDay(
                     classes.filter { (pkg to it) !in running }.map { pkg to it }
                 }
             val events = events(context, now)
+            val keys = stopped.map { "${it.first}/${it.second}" }.toSet()
             return WatchDay(now, ready, services.size, stopped.map { it.first }, events,
-                outages(events, now, stopped.map { "${it.first}/${it.second}" }.toSet()))
+                outages(events, now, keys), keys)
         }
 
         /** The last day without asking what runs, for the widget's list. */

@@ -940,7 +940,7 @@
   "helpDayText": "Every restart on one dial. The arrows step through earlier days.",
   "helpWeekTitle": "Week",
   "helpWeekText": "Seven days wound into a spiral. If an app keeps stopping around the same time, it says so and links to its battery settings.",
-  "helpTopicWidget": "Home screen widget",
+  "helpTopicWidget": "Home screen widget (beta)",
   "helpPutTitle": "Add it",
   "helpPutText": "Settings, Home screen widget, Put the dial on the home screen. Its style, background and shape are set there too.",
   "helpSizeTitle": "Resize it",
@@ -1035,7 +1035,7 @@
   "lookStripeNote": "A line down the left: running, stopped or off",
   "navOreoNote": "Fixed to the bottom, with a round button",
   "navKitkatNote": "Tabs with a line under the open one",
-  "widgetSection": "Home screen widget",
+  "widgetSection": "Home screen widget (beta)",
   "widgetSameAsApp": "Same as app",
   "widgetStyle": "Style",
   "widgetShape": "Shape",
@@ -1043,5 +1043,8 @@
   "widgetShapeAuto": "Automatic",
   "widgetShapeDial": "Dial",
   "widgetShapeTimeline": "Timeline",
-  "widgetIcons": "App icons in the list"
+  "widgetIcons": "App icons in the list",
+  "widgetReport": "Report a widget problem",
+  "widgetReportNote": "Pick a screenshot, then send it with the widget log to support@skln.me",
+  "widgetReportText": "Please send to support@skln.me and say what looks wrong."
 }

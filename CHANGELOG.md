@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1] - 2026-12-26
+
+- The widget's Restart button restarts at once, opening the app if that is allowed. Before, it only queued a check.
+- The widget no longer counts each restart twice.
+- App icons in the widget's list stay with their own app.
+- The widget is marked as beta, and you can send its log and a screenshot from Settings when it looks wrong.
+
 ## [2.1.0] - 2026-12-26
 
 - The home screen widget can have its own style and background, or follow the app.

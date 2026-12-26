@@ -245,6 +245,10 @@ class KeeperFlutterActivity : FlutterActivity() {
                 }
                 "runMonitorNowForAll" -> result.success(MonitorWorker.runNowForAll(applicationContext))
                 "pinWidget" -> result.success(KeeperWidget.pin(applicationContext))
+                "widgetReport" -> Thread {
+                    val report = try { KeeperWidget.report(applicationContext) } catch (e: Exception) { "$e" }
+                    runOnUiThread { result.success(report) }
+                }.start()
                 "getEnabledAccessibilityServices" -> {
                     val raw = android.provider.Settings.Secure.getString(
                         contentResolver, "enabled_accessibility_services"

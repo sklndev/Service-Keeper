@@ -1,7 +1,7 @@
 name: service_keeper
 description: Keep Android background services alive using Shizuku
 publish_to: 'none'
-version: 2.1.0+13
+version: 2.1.1+14
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
