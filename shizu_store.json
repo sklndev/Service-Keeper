@@ -18,7 +18,7 @@
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg",
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/10.jpg"
   ],
-  "version_name": "1.1.5",
+  "version_name": "2.0.0",
   "min_sdk": 26,
   "target_sdk": 35,
   "license": "GPL-3.0-or-later",
@@ -39,7 +39,7 @@
   "icon_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/android/app/src/main/res/playstore-icon.png",
   "banner_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/featureGraphic.png",
   "repo_url": "https://github.com/sklndev/Service-Keeper",
-  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v1.1.5/app-release.apk",
+  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v2.0.0/app-release.apk",
   "has_ads": false,
   "developer": {
     "name": "Shaun Kleyn",
