@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.1.0] - 2026-12-26
 
 - The home screen widget can have its own style and background, or follow the app.
 - A larger widget has a list you can scroll, with app icons.
