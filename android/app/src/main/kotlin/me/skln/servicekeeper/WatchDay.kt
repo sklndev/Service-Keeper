@@ -82,11 +82,20 @@ internal class WatchDay(
                     val running = ShizukuExecutor.runningServices(pkg) ?: return@flatMap emptyList()
                     classes.filter { (pkg to it) !in running }.map { pkg to it }
                 }
-            val events = (stored(context, now.minusHours(24)) + queued(AuditQueue.raw(context)))
-                .filter { it.type in TYPES && it.at.isAfter(now.minusHours(24)) }
+            val events = events(context, now)
             return WatchDay(now, ready, services.size, stopped.map { it.first }, events,
                 outages(events, now, stopped.map { "${it.first}/${it.second}" }.toSet()))
         }
+
+        /** The last day without asking what runs, for the widget's list. */
+        fun history(context: Context): WatchDay {
+            val now = LocalDateTime.now()
+            return WatchDay(now, true, 0, emptyList(), events(context, now), emptyList())
+        }
+
+        private fun events(context: Context, now: LocalDateTime) =
+            (stored(context, now.minusHours(24)) + queued(AuditQueue.raw(context)))
+                .filter { it.type in TYPES && it.at.isAfter(now.minusHours(24)) }
 
         private fun stored(context: Context, from: LocalDateTime): List<Event> = try {
             // The app writes local time as text, which sorts as it should.

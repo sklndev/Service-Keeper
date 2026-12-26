@@ -7,6 +7,16 @@ import 'run_card.dart';
 import 'surfaces.dart';
 import 'keeper_switch.dart';
 
+/// What a style is called. Systems keep their own names.
+String styleName(AppStyle style, AppLocalizations l10n) => switch (style) {
+      AppStyle.expressive => l10n.styleExpressive,
+      AppStyle.material => l10n.styleMaterial,
+      AppStyle.ios => 'iOS 26',
+      AppStyle.frosted => l10n.styleFrosted,
+      AppStyle.oreo => 'Android 8 Oreo',
+      AppStyle.kitkat => 'Android 4.4 KitKat',
+    };
+
 /// The looks of the app, each shown as a small piece of itself.
 class StylePicker extends StatelessWidget {
   const StylePicker({super.key, required this.look, required this.onPicked});
@@ -17,10 +27,10 @@ class StylePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    Widget tile(AppStyle style, String name) => Expanded(
+    Widget tile(AppStyle style) => Expanded(
           child: _Tile(
             style: style,
-            name: name,
+            name: styleName(style, l10n),
             selected: look.style == style,
             onTap: () {
               Haptics.tick();
@@ -31,14 +41,11 @@ class StylePicker extends StatelessWidget {
     Widget pair(Widget a, Widget b) =>
         Row(children: [a, const SizedBox(width: 10), b]);
     return Column(children: [
-      pair(tile(AppStyle.expressive, l10n.styleExpressive),
-          tile(AppStyle.material, l10n.styleMaterial)),
+      pair(tile(AppStyle.expressive), tile(AppStyle.material)),
       const SizedBox(height: 10),
-      pair(tile(AppStyle.ios, 'iOS 26'),
-          tile(AppStyle.frosted, l10n.styleFrosted)),
+      pair(tile(AppStyle.ios), tile(AppStyle.frosted)),
       const SizedBox(height: 10),
-      pair(tile(AppStyle.oreo, 'Android 8 Oreo'),
-          tile(AppStyle.kitkat, 'Android 4.4 KitKat')),
+      pair(tile(AppStyle.oreo), tile(AppStyle.kitkat)),
     ]);
   }
 }

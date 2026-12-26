@@ -15,6 +15,10 @@ class AppBackupSettings {
   /// Those names, each with a check of its value. A file can come from anywhere.
   static final moreKeys = <String, bool Function(Object?)>{
     'look': (v) => v is String,
+    'widget_style': (v) => v is String,
+    'widget_backdrop': (v) => v is String,
+    'widget_shape': (v) => v is String,
+    'widget_icons': (v) => v is bool,
     'app_language': (v) => v is String,
     'relaunch_idle_mode': (v) => const {
           'always',

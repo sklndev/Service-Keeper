@@ -1,34 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The dial is a picture. Its button sits in the lower part, over which lies the second zone. -->
+<!-- The dial is a picture. Around it lie eight parts of the day to tap, in the middle the app and the button. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <ImageView
-        android:id="@+id/face"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/widget_preview" />
+<ImageView android:id="@+id/face" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/widget_preview" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="vertical">
-
-        <FrameLayout
-            android:id="@+id/open"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="11" />
-
-        <FrameLayout
-            android:id="@+id/act"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="9" />
-    </LinearLayout>
+<include layout="@layout/widget_zones_dial" android:layout_width="match_parent" android:layout_height="match_parent" />
 </FrameLayout>

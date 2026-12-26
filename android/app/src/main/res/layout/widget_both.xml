@@ -1,49 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The dial and the log are a picture. The dial's half has its button in the lower part, and the
-     log only opens the app. -->
+<!-- The dial on the left, as wide as DIAL_SHARE of WatchFace, and the day's list. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <ImageView
-        android:id="@+id/face"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/widget_preview" />
+<ImageView android:id="@+id/face" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/widget_preview" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:baselineAligned="false"
-        android:orientation="horizontal">
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="46"
-            android:baselineAligned="false"
-            android:orientation="vertical">
-
-            <FrameLayout
-                android:id="@+id/open"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="11" />
-
-            <FrameLayout
-                android:id="@+id/act"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="9" />
-        </LinearLayout>
-
-        <FrameLayout
-            android:id="@+id/log"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="54" />
-    </LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:baselineAligned="false" android:orientation="horizontal">
+<include layout="@layout/widget_zones_dial" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="46" />
+<FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="54" android:paddingTop="10dp" android:paddingBottom="10dp" android:paddingEnd="14dp" android:paddingStart="6dp">
+<ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:scrollbars="none" />
+<TextView android:id="@+id/none" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="13sp" />
+</FrameLayout>
+</LinearLayout>
 </FrameLayout>
