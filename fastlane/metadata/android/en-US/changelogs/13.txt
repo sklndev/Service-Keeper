@@ -1,0 +1,4 @@
+- Style the home screen widget, or let it follow the app
+- A larger widget has a list you can scroll, with app icons
+- Tap the dial or timeline to see those hours
+- A horizontal timeline at any size

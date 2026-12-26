@@ -5,7 +5,7 @@ import '../l10n/l10n.dart';
 import 'action_sheet.dart';
 
 /// Raise it, and rewrite the list below, in a release with something to tell.
-const _edition = '1';
+const _edition = '2';
 const _seenKey = 'whats_new_seen';
 
 /// Whether this update has something not yet shown. New installs call
@@ -35,12 +35,10 @@ Future<bool> showWhatsNew(BuildContext context) async {
             ),
             const SizedBox(height: 8),
             for (final (icon, title, text) in [
-              (Icons.watch_later_outlined, l10n.news1Title, l10n.news1Text),
-              (Icons.timelapse, l10n.news2Title, l10n.news2Text),
-              (Icons.calendar_view_week, l10n.news3Title, l10n.news3Text),
-              (Icons.add, l10n.news4Title, l10n.news4Text),
-              (Icons.widgets_outlined, l10n.news5Title, l10n.news5Text),
-              (Icons.palette_outlined, l10n.news6Title, l10n.news6Text),
+              (Icons.widgets_outlined, l10n.news1Title, l10n.news1Text),
+              (Icons.view_timeline_outlined, l10n.news2Title, l10n.news2Text),
+              (Icons.refresh, l10n.news3Title, l10n.news3Text),
+              (Icons.palette_outlined, l10n.news4Title, l10n.news4Text),
             ])
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
