@@ -212,8 +212,7 @@ class Look {
     final (nav, cards, buttons) = switch (style) {
       AppStyle.expressive => (NavStyle.expressive, solid, solid),
       AppStyle.material => (NavStyle.material, solid, solid),
-      // Its controls are glass. Lists stay solid.
-      AppStyle.ios => (NavStyle.liquid, solid, Finish.liquid),
+      AppStyle.ios => (NavStyle.liquid, Finish.liquid, Finish.liquid),
       AppStyle.frosted => (NavStyle.frosted, Finish.frosted, Finish.frosted),
       AppStyle.oreo => (NavStyle.oreo, solid, solid),
       AppStyle.kitkat => (NavStyle.kitkat, solid, solid),
@@ -226,22 +225,23 @@ class Look {
       nav: nav,
       cards: cards,
       buttons: buttons,
+      glassTilt: true,
       styleColour: style.isPlatform,
       font: old && font == AppFont.inter
           ? AppFont.system
           : wasOld && !old && font == AppFont.system
               ? AppFont.inter
               : font,
-      backdrop: style == AppStyle.kitkat
-          ? Backdrop.gradient
-          : style.isPlatform
-              ? Backdrop.plain
-              : colourful
-                  ? backdrop
-                  // Frosted cards only show with colour behind them.
-                  : style == AppStyle.frosted
-                      ? Backdrop.mesh
-                      : Backdrop.gradient,
+      backdrop: switch (style) {
+        // Glass only shows with colour behind it.
+        AppStyle.ios => Backdrop.mesh,
+        AppStyle.kitkat => Backdrop.gradient,
+        AppStyle.oreo => Backdrop.plain,
+        _ when colourful => backdrop,
+        // Frosted cards only show with colour behind them.
+        AppStyle.frosted => Backdrop.mesh,
+        _ => Backdrop.gradient,
+      },
     );
   }
 
