@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.0.1] - 2026-12-26
 
 - A service marked "Can't be started" is tried again after a day, after a reboot or when you restart it, if app relaunch is on. 2.0.0 gave up on it for good.
 - Border opacity has a button that puts it back to its default.

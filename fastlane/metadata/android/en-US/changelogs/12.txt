@@ -1,0 +1,5 @@
+- A service that could not be started is tried again, with app relaunch on
+- The dial updates on its own after a restart
+- The iOS style uses liquid glass and a mesh background
+- Oreo and KitKat have the Roboto of their day
+- Border opacity can be reset
