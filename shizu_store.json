@@ -18,7 +18,7 @@
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.jpg",
     "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/phoneScreenshots/10.jpg"
   ],
-  "version_name": "2.0.1",
+  "version_name": "2.1.0",
   "min_sdk": 26,
   "target_sdk": 35,
   "license": "GPL-3.0-or-later",
@@ -39,7 +39,7 @@
   "icon_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/android/app/src/main/res/playstore-icon.png",
   "banner_url": "https://raw.githubusercontent.com/sklndev/Service-Keeper/main/fastlane/metadata/android/en-US/images/featureGraphic.png",
   "repo_url": "https://github.com/sklndev/Service-Keeper",
-  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v2.0.1/app-release.apk",
+  "download_url": "https://github.com/sklndev/Service-Keeper/releases/download/v2.1.0/app-release.apk",
   "has_ads": false,
   "developer": {
     "name": "Shaun Kleyn",
@@ -49,6 +49,6 @@
       "github": "https://github.com/sklndev"
     }
   },
-  "changelog": "- A service that could not be started is tried again, with app relaunch on\n- The dial updates on its own after a restart\n- The iOS style uses liquid glass and a mesh background\n- Oreo and KitKat have the Roboto of their day\n- Border opacity can be reset",
-  "version_code": 12
+  "changelog": "- Style the home screen widget, or let it follow the app\n- A larger widget has a list you can scroll, with app icons\n- Tap the dial or timeline to see those hours\n- A horizontal timeline at any size",
+  "version_code": 13
 }
