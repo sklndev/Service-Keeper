@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- The iOS style now sets liquid glass cards and a mesh background.
+- Choosing any style turns "Shine follows tilt" back on.
+
 ## [2.0.0] - 2026-12-26
 
 A major redesign. Your watched apps, history and settings carry over.

@@ -133,7 +133,7 @@ Android stops background apps to save battery. Service Keeper notices and starts
 |---|---|
 | Material 3 Expressive | The default, with wallpaper colours and a floating bar |
 | Material | Material's own segments, sliders and a bar with every name |
-| iOS | Solid lists, glass controls and Apple's switches |
+| iOS | Liquid glass over a soft mesh, and Apple's switches |
 | Frosted | Frosted glass cards over a soft mesh |
 | Android 8 Oreo | Flat rows, raised switches and the bar fixed to the bottom |
 | Android 4.4 KitKat | Holo blue, ON and OFF blocks and underlined tabs |

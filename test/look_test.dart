@@ -55,7 +55,8 @@ void main() {
     const mine = Look(seed: 0xFF123456, backdrop: Backdrop.gradient);
     final ios = mine.withStyle(AppStyle.ios);
     expect((ios.nav, ios.cards, ios.buttons),
-        (NavStyle.liquid, Finish.solid, Finish.liquid));
+        (NavStyle.liquid, Finish.liquid, Finish.liquid));
+    expect((ios.backdrop, ios.glassTilt), (Backdrop.mesh, true));
     expect(ios.usesStyleColour, isTrue);
     for (final style in AppStyle.values) {
       final back = mine.withStyle(style).withStyle(AppStyle.expressive);
