@@ -12,9 +12,9 @@ RepoType: git
 Repo: https://github.com/sklndev/Service-Keeper.git
 
 Builds:
-  - versionName: 2.1.0
-    versionCode: 13
-    commit: e48e856ae10e9dcd4d1cf461f8b17221e0cf4776
+  - versionName: 2.1.1
+    versionCode: 14
+    commit: 317e55f6c9937cb427e65ab635a92cd09379fec8
     output: build/app/outputs/flutter-apk/app-release.apk
     srclibs:
       - flutter@stable
@@ -35,5 +35,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[\d.]+$
 UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: 2.1.0
-CurrentVersionCode: 13
+CurrentVersion: 2.1.1
+CurrentVersionCode: 14
