@@ -394,14 +394,16 @@ class KeeperFlutterActivity : FlutterActivity() {
 
     /** Some apps ship icons many times larger than any place that shows them. */
     private fun iconPng(pkg: String): ByteArray {
-        val drawable = packageManager.getApplicationIcon(pkg)
-        val size = 144
-        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(android.graphics.Canvas(bitmap))
+        val bitmap = appIcon(pkg, 144) ?: throw PackageManager.NameNotFoundException(pkg)
         return java.io.ByteArrayOutputStream().also {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }.toByteArray()
+    }
+
+    /** The look or the widget's settings may have changed. */
+    override fun onStop() {
+        super.onStop()
+        KeeperWidget.refresh(this)
     }
 
     override fun onDestroy() {

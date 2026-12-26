@@ -942,9 +942,9 @@
   "helpWeekText": "Seven days wound into a spiral. If an app keeps stopping around the same time, it says so and links to its battery settings.",
   "helpTopicWidget": "Home screen widget",
   "helpPutTitle": "Add it",
-  "helpPutText": "Settings, General, Put the dial on the home screen.",
+  "helpPutText": "Settings, Home screen widget, Put the dial on the home screen. Its style, background and shape are set there too.",
   "helpSizeTitle": "Resize it",
-  "helpSizeText": "Small shows the dial, wide the timeline, large the dial and a log. It has a Restart button when something is stopped.",
+  "helpSizeText": "Small shows the dial, wide the timeline, large one of them and a list you can scroll. Tap part of the dial or timeline to see those hours, and tap it again to go back. It has a Restart button when something is stopped.",
   "helpTopicLooks": "Make it yours",
   "helpStyleTitle": "Styles",
   "helpStyleText": "Six of them, from Material 3 to iOS and old Android, each with its own colours and controls.",
@@ -1038,5 +1038,14 @@
   "lookStripe": "Status colour on cards",
   "lookStripeNote": "A line down the left: running, stopped or off",
   "navOreoNote": "Fixed to the bottom, with a round button",
-  "navKitkatNote": "Tabs with a line under the open one"
+  "navKitkatNote": "Tabs with a line under the open one",
+  "widgetSection": "Home screen widget",
+  "widgetSameAsApp": "Same as app",
+  "widgetStyle": "Style",
+  "widgetShape": "Shape",
+  "widgetShapeNote": "A list appears when the widget is large enough",
+  "widgetShapeAuto": "Automatic",
+  "widgetShapeDial": "Dial",
+  "widgetShapeTimeline": "Timeline",
+  "widgetIcons": "App icons in the list"
 }

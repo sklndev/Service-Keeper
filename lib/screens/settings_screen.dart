@@ -6,6 +6,7 @@ import '../services/database_service.dart';
 import '../services/storage_service.dart';
 import '../services/system_service.dart';
 import '../look.dart';
+import '../widgets/widget_settings.dart';
 import '../widgets/backup_section.dart';
 import '../widgets/card_run.dart';
 import '../widgets/expressive_nav_bar.dart';
@@ -208,6 +209,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           'effects',
           'nav',
           'feel',
+          'widget',
           'backup',
           'updates',
           'more'
@@ -407,6 +409,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                         onChanged: (v) => saveLook(look.copyWith(haptics: v)),
                       ),
                     ]),
+                section('widget', Icons.widgets_outlined, l10n.widgetSection,
+                    child: WidgetSettings(
+                        onCannotPin: () => _say(l10n.widgetByHand))),
                 group(l10n.settingsApp),
                 section(
                     'backup', Icons.settings_backup_restore, l10n.backupSection,
@@ -414,16 +419,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                 section('updates', Icons.system_update, l10n.updates,
                     child: const UpdateSection()),
                 section('more', Icons.tune, l10n.sectionGeneral, children: [
-                  SettingRow(
-                    icon: Icons.widgets_outlined,
-                    title: l10n.widgetAdd,
-                    note: l10n.widgetAddNote,
-                    onTap: () async {
-                      if (!await _system.pinWidget() && mounted) {
-                        _say(l10n.widgetByHand);
-                      }
-                    },
-                  ),
                   SettingChoice<int>(
                     icon: Icons.history,
                     title: l10n.historyKeep,

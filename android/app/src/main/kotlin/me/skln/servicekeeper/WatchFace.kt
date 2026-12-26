@@ -2,6 +2,11 @@ package me.skln.servicekeeper
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Shader
+import android.graphics.RadialGradient
+import android.graphics.Path
+import android.graphics.LinearGradient
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -18,8 +23,6 @@ internal class WatchWords(
     /** On the button, or null for none. */
     val action: String?,
     val bad: Boolean,
-    /** Time, app and how often, newest first. */
-    val log: List<Triple<String, String, String>> = emptyList(),
 )
 
 internal class WatchColors(
@@ -28,7 +31,8 @@ internal class WatchColors(
 
 /**
  * The dial of watch_dial.dart for the home screen: round when there is room for that, the timeline
- * when it is low and wide, and the day's log beside the dial when it is both wide and tall.
+ * when it is low and wide. A larger one has the day's list beside the dial or under the timeline,
+ * which the widget puts over the room left free here.
  */
 internal class WatchFace(
     private val day: WatchDay,
@@ -37,12 +41,18 @@ internal class WatchFace(
     private val strong: Typeface,
     private val plain: Typeface,
     private val dp: Float,
+    private val look: WidgetLook,
+    /** The tapped window, as ages from 0 to 1. */
+    private val picked: ClosedFloatingPointRange<Float>? = null,
 ) {
-    enum class Shape { ROUND, LINE, BOTH }
+    enum class Shape { ROUND, LINE, BOTH, STACK }
 
     private companion object {
-        /** Of the width, beside the log. widget_both.xml has the same. */
+        /** Of the width, beside the list. widget_both.xml has the same. */
         const val DIAL_SHARE = 0.46f
+
+        /** Of the height, above the list. widget_stack.xml has the same. */
+        const val LINE_SHARE = 0.42f
     }
 
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
@@ -53,25 +63,67 @@ internal class WatchFace(
             val canvas = Canvas(bitmap)
             val w = width.toFloat()
             val h = height.toFloat()
+            val corner = min(look.corner * dp, h / 2)
             when (shape) {
                 Shape.ROUND -> {
                     val size = min(w, h)
-                    canvas.drawCircle(w / 2, h / 2, size / 2, fill(colors.page))
+                    val box = RectF((w - size) / 2, (h - size) / 2, (w + size) / 2, (h + size) / 2)
+                    background(canvas, box, size / 2)
                     round(canvas, w / 2, h / 2, size / 2 - 7 * dp)
                 }
                 Shape.LINE -> {
-                    card(canvas, w, h)
+                    background(canvas, RectF(0f, 0f, w, h), corner)
                     line(canvas, w, h)
                 }
                 Shape.BOTH -> {
-                    card(canvas, w, h)
+                    background(canvas, RectF(0f, 0f, w, h), corner)
                     // The names beside it need the wider half.
                     val size = min(h, w * DIAL_SHARE)
                     round(canvas, size / 2 + 2 * dp, h / 2, size / 2 - 8 * dp)
-                    log(canvas, size + 8 * dp, w - 18 * dp, h)
+                }
+                Shape.STACK -> {
+                    background(canvas, RectF(0f, 0f, w, h), corner)
+                    line(canvas, w, h * LINE_SHARE)
                 }
             }
         }
+
+    /** Plain, shaded or blotched like the app's mesh, which cannot move here. */
+    private fun background(canvas: Canvas, box: RectF, corner: Float) {
+        val path = Path().apply { addRoundRect(box, corner, corner, Path.Direction.CW) }
+        val page = if (look.glass) colors.page and 0x00FFFFFF or (0xD9 shl 24) else colors.page
+        canvas.drawPath(path, fill(page))
+        canvas.save()
+        canvas.clipPath(path)
+        fun tint(alpha: Int, turn: Float): Int {
+            val hsv = FloatArray(3).also { Color.colorToHSV(colors.mark, it) }
+            hsv[0] = (hsv[0] + turn + 360) % 360
+            return Color.HSVToColor(alpha, hsv)
+        }
+        fun wash(shader: Shader) {
+            pen.style = Paint.Style.FILL
+            pen.color = Color.BLACK
+            pen.shader = shader
+            canvas.drawRect(box, pen)
+            pen.shader = null
+        }
+        when (look.backdrop) {
+            "gradient" -> wash(LinearGradient(0f, box.top, 0f, box.bottom,
+                tint(0x3A, 0f), tint(0, 0f), Shader.TileMode.CLAMP))
+            "mesh", "moving" -> {
+                val reach = max(box.width(), box.height()) * 0.7f
+                for ((x, y, turn) in listOf(Triple(0f, 0f, 0f), Triple(1f, 0.25f, 55f), Triple(0.3f, 1f, -55f))) {
+                    wash(RadialGradient(box.left + x * box.width(), box.top + y * box.height(), reach,
+                        tint(0x55, turn), tint(0, turn), Shader.TileMode.CLAMP))
+                }
+            }
+        }
+        canvas.restore()
+        if (look.glass) {
+            val inner = RectF(box).apply { inset(0.75f * dp, 0.75f * dp) }
+            canvas.drawRoundRect(inner, corner, corner, stroke(0x66FFFFFF, 1.5f * dp))
+        }
+    }
 
     private fun fill(color: Int) = pen.apply { this.color = color; style = Paint.Style.FILL }
 
@@ -81,9 +133,6 @@ internal class WatchFace(
         style = Paint.Style.STROKE
         strokeWidth = width
     }
-
-    private fun card(canvas: Canvas, w: Float, h: Float) =
-        canvas.drawRoundRect(0f, 0f, w, h, min(28 * dp, h / 2), min(28 * dp, h / 2), fill(colors.page))
 
     private fun failed(slot: List<WatchDay.Event>) = slot.any { it.type == "RESTART_FAILED" }
 
@@ -107,6 +156,11 @@ internal class WatchFace(
             canvas.drawLine(cx + x * (r + from), cy + y * (r + from), cx + x * (r + to), cy + y * (r + to), paint)
         }
         val u = dp * k
+        picked?.let {
+            val from = Math.toDegrees(angle(it.start)).toFloat()
+            canvas.drawArc(RectF(cx - r - 6 * u, cy - r - 6 * u, cx + r + 6 * u, cy + r + 6 * u), from,
+                (it.endInclusive - it.start) * 360, false, stroke(colors.mark, 26 * u, 0.22f))
+        }
         for ((i, slot) in day.slots.withIndex()) {
             val age = i.toFloat() / WatchDay.SLOTS
             val fade = 0.35f + 0.65f * min(age / 0.125f, 1f)
@@ -172,6 +226,10 @@ internal class WatchFace(
         val low = h < 76 * dp
         val base = h - if (low) 15 * dp else max(27 * dp, h * 0.27f)
         val x = { age: Float -> left + (right - left) * age }
+        picked?.let {
+            canvas.drawRoundRect(x(it.start), base - 22 * dp, x(it.endInclusive), base + 9 * dp, 6 * dp, 6 * dp,
+                fill(colors.mark and 0x00FFFFFF or (0x38 shl 24)))
+        }
         for ((i, slot) in day.slots.withIndex()) {
             val age = i.toFloat() / WatchDay.SLOTS
             val alpha = (0.35f + 0.65f * min(age / 0.125f, 1f)) * (if (day.ready) 1f else 0.6f)
@@ -219,22 +277,6 @@ internal class WatchFace(
             if (words.bad) colors.bad else colors.soft, Paint.Align.RIGHT)
     }
 
-    private fun log(canvas: Canvas, left: Float, right: Float, h: Float) {
-        val size = 13 * dp
-        val step = 26 * dp
-        val rows = words.log.take(((h - 28 * dp) / step).toInt())
-        var y = h / 2 - (rows.size - 1) * step / 2 + size * 0.36f
-        for ((time, app, times) in rows) {
-            text(canvas, time, left, y, plain, size, colors.soft, Paint.Align.LEFT)
-            type.textSize = size
-            val x = left + type.measureText("00:00") + 10 * dp
-            val end = if (times.isEmpty()) right else right - type.measureText(times) - 8 * dp
-            text(canvas, cut(app, plain, size, end - x), x, y, plain, size, colors.ink, Paint.Align.LEFT)
-            if (times.isNotEmpty()) text(canvas, times, right, y, plain, size, colors.soft, Paint.Align.RIGHT)
-            y += step
-        }
-    }
-
     private fun pill(canvas: Canvas, label: String, cx: Float, cy: Float, height: Float, size: Float) {
         type.typeface = strong
         type.textSize = size
@@ -265,13 +307,5 @@ internal class WatchFace(
         type.textSize = size
         val width = type.measureText(words)
         return if (width <= room || width == 0f) size else size * room / width
-    }
-
-    private fun cut(words: String, face: Typeface, size: Float, room: Float): String {
-        type.typeface = face
-        type.textSize = size
-        if (type.measureText(words) <= room) return words
-        val fits = type.breakText(words, true, room - type.measureText("…"), null)
-        return words.take(fits).trimEnd() + "…"
     }
 }

@@ -522,9 +522,9 @@
   "helpWeekText": "七天绕成螺旋。如果某应用总在相近时间停止，会提示并可直达其电池设置。",
   "helpTopicWidget": "桌面小组件",
   "helpPutTitle": "添加",
-  "helpPutText": "设置 → 通用 → 将表盘放到主屏幕。",
+  "helpPutText": "在设置的“桌面小组件”中添加。样式、背景和形状也在那里设置。",
   "helpSizeTitle": "调整大小",
-  "helpSizeText": "小尺寸显示表盘，宽尺寸显示时间线，大尺寸显示表盘和记录。有服务停止时会显示重启按钮。",
+  "helpSizeText": "小尺寸显示表盘，宽尺寸显示时间线，大尺寸再加一个可滚动的列表。点按表盘或时间线的一部分可查看该时段，再次点按返回。有服务停止时会显示重启按钮。",
   "helpTopicLooks": "个性化",
   "helpStyleTitle": "样式",
   "helpStyleText": "六种样式，从 Material 3 到 iOS 和旧版 Android，各有自己的颜色与控件。",
@@ -613,5 +613,14 @@
   "lookStripe": "卡片状态颜色",
   "lookStripeNote": "左侧线条显示运行中、已停止或关闭",
   "navOreoNote": "固定在底部，带圆形按钮",
-  "navKitkatNote": "标签页，当前标签下方有线条"
+  "navKitkatNote": "标签页，当前标签下方有线条",
+  "widgetSection": "桌面小组件",
+  "widgetSameAsApp": "与应用相同",
+  "widgetStyle": "样式",
+  "widgetShape": "形状",
+  "widgetShapeNote": "小组件足够大时会显示列表",
+  "widgetShapeAuto": "自动",
+  "widgetShapeDial": "表盘",
+  "widgetShapeTimeline": "时间线",
+  "widgetIcons": "在列表中显示应用图标"
 }

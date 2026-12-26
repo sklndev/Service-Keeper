@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The timeline on top, as tall as LINE_SHARE of WatchFace, and the day's list. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<ImageView android:id="@+id/face" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/widget_preview" />
+
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"  android:baselineAligned="false" android:orientation="vertical">
+<include layout="@layout/widget_zones_line" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="42" />
+<FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="58" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingBottom="10dp">
+<ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null" android:scrollbars="none" />
+<TextView android:id="@+id/none" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:textSize="13sp" />
+</FrameLayout>
+</LinearLayout>
+</FrameLayout>

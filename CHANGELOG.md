@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- The home screen widget can have its own style and background, or follow the app.
+- A larger widget has a list you can scroll, with app icons.
+- Tap a part of its dial or timeline to see the restarts of those hours.
+- The widget can be a horizontal timeline at any size.
+
 ## [2.0.1] - 2026-12-26
 
 - A service marked "Can't be started" is tried again after a day, after a reboot or when you restart it, if app relaunch is on. 2.0.0 gave up on it for good.
