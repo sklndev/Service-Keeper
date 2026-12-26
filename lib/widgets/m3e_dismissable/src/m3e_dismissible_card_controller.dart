@@ -92,7 +92,7 @@ class DismissibleSlot {
 
   /// Creates a new [DismissibleSlot] in the visible state.
   DismissibleSlot({KeyEventResult Function(FocusNode, KeyEvent)? onKeyEvent})
-    : _status = _SlotStatus.visible {
+      : _status = _SlotStatus.visible {
     focusNode = FocusNode(
       debugLabel: 'M3EDismissibleSlot',
       onKeyEvent: onKeyEvent,
@@ -166,7 +166,7 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
 
   /// Called when a swipe exceeds [M3EDismissibleCardStyle.dismissThreshold].
   Future<bool> Function(int index, DismissDirection direction)?
-  get onDismissCallback;
+      get onDismissCallback;
 
   /// Called on tap (unless interaction is locked).
   void Function(int index)? get onTapCallback;
@@ -225,9 +225,9 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
 
   /// Sorted indices of visible (non-collapsing) slots.
   List<int> computeVisibleIndices() => [
-    for (int i = 0; i < _slots.length; i++)
-      if (_slots[i].isVisible) i,
-  ];
+        for (int i = 0; i < _slots.length; i++)
+          if (_slots[i].isVisible) i,
+      ];
 
   /// All managed slots (visible + collapsing).
   List<DismissibleSlot> get slots => List.unmodifiable(_slots);
@@ -402,12 +402,10 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
         return BorderRadius.only(
           topLeft: isFirst ? or.topLeft : facing(ir.topLeft, or.topLeft),
           topRight: isFirst ? or.topRight : facing(ir.topRight, or.topRight),
-          bottomLeft: isLast
-              ? or.bottomLeft
-              : facing(ir.bottomLeft, or.bottomLeft),
-          bottomRight: isLast
-              ? or.bottomRight
-              : facing(ir.bottomRight, or.bottomRight),
+          bottomLeft:
+              isLast ? or.bottomLeft : facing(ir.bottomLeft, or.bottomLeft),
+          bottomRight:
+              isLast ? or.bottomRight : facing(ir.bottomRight, or.bottomRight),
         );
       }
 
@@ -418,12 +416,10 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       return BorderRadius.only(
         topLeft: isFirst ? or.topLeft : facing(ir.topLeft, or.topLeft),
         topRight: isFirst ? or.topRight : facing(ir.topRight, or.topRight),
-        bottomLeft: isLast
-            ? or.bottomLeft
-            : facing(ir.bottomLeft, or.bottomLeft),
-        bottomRight: isLast
-            ? or.bottomRight
-            : facing(ir.bottomRight, or.bottomRight),
+        bottomLeft:
+            isLast ? or.bottomLeft : facing(ir.bottomLeft, or.bottomLeft),
+        bottomRight:
+            isLast ? or.bottomRight : facing(ir.bottomRight, or.bottomRight),
       );
     }
 
@@ -431,12 +427,10 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       return BorderRadius.only(
         topLeft: isFirst ? or.topLeft : subtle(ir.topLeft, or.topLeft),
         topRight: isFirst ? or.topRight : subtle(ir.topRight, or.topRight),
-        bottomLeft: isLast
-            ? or.bottomLeft
-            : facing(ir.bottomLeft, or.bottomLeft),
-        bottomRight: isLast
-            ? or.bottomRight
-            : facing(ir.bottomRight, or.bottomRight),
+        bottomLeft:
+            isLast ? or.bottomLeft : facing(ir.bottomLeft, or.bottomLeft),
+        bottomRight:
+            isLast ? or.bottomRight : facing(ir.bottomRight, or.bottomRight),
       );
     }
     // Below.
@@ -444,9 +438,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       topLeft: isFirst ? or.topLeft : facing(ir.topLeft, or.topLeft),
       topRight: isFirst ? or.topRight : facing(ir.topRight, or.topRight),
       bottomLeft: isLast ? or.bottomLeft : subtle(ir.bottomLeft, or.bottomLeft),
-      bottomRight: isLast
-          ? or.bottomRight
-          : subtle(ir.bottomRight, or.bottomRight),
+      bottomRight:
+          isLast ? or.bottomRight : subtle(ir.bottomRight, or.bottomRight),
     );
   }
 
@@ -569,49 +562,46 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       final pushDir = newOffset.sign;
 
       _pushCtrl?.dispose();
-      _pushCtrl =
-          SingleMotionController(
-              motion: _kDetachPush.copyWith(stiffness: 800 * multiplier),
-              vsync: this,
-              initialValue: 0.0,
-            )
-            ..addListener(() {
-              if (mounted) setState(() => _detachPush = _pushCtrl!.value);
-            })
-            ..animateTo(
-              style.background == null || style.secondaryBackground == null
-                  ? pushDir * _kDetachPushPixels
-                  : 0,
-            );
+      _pushCtrl = SingleMotionController(
+        motion: _kDetachPush.copyWith(stiffness: 800 * multiplier),
+        vsync: this,
+        initialValue: 0.0,
+      )
+        ..addListener(() {
+          if (mounted) setState(() => _detachPush = _pushCtrl!.value);
+        })
+        ..animateTo(
+          style.background == null || style.secondaryBackground == null
+              ? pushDir * _kDetachPushPixels
+              : 0,
+        );
 
       _nbrCtrl?.dispose();
-      _nbrCtrl =
-          SingleMotionController(
-              motion: MaterialSpringMotion.expressiveSpatialDefault().copyWith(
-                stiffness: style.neighbourMotion.stiffness * multiplier,
-                damping: style.neighbourMotion.damping,
-              ),
-              vsync: this,
-              initialValue: _neighbourFraction,
-            )
-            ..addListener(() {
-              if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
-            })
-            ..animateTo(0.0);
+      _nbrCtrl = SingleMotionController(
+        motion: MaterialSpringMotion.expressiveSpatialDefault().copyWith(
+          stiffness: style.neighbourMotion.stiffness * multiplier,
+          damping: style.neighbourMotion.damping,
+        ),
+        vsync: this,
+        initialValue: _neighbourFraction,
+      )
+        ..addListener(() {
+          if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
+        })
+        ..animateTo(0.0);
 
       _roundnessCtrl?.dispose();
-      _roundnessCtrl =
-          SingleMotionController(
-              motion: _kRoundnessSnap.copyWith(stiffness: 1000 * multiplier),
-              vsync: this,
-              initialValue: _roundnessFraction,
-            )
-            ..addListener(() {
-              if (mounted) {
-                setState(() => _roundnessFraction = _roundnessCtrl!.value);
-              }
-            })
-            ..animateTo(1.0);
+      _roundnessCtrl = SingleMotionController(
+        motion: _kRoundnessSnap.copyWith(stiffness: 1000 * multiplier),
+        vsync: this,
+        initialValue: _roundnessFraction,
+      )
+        ..addListener(() {
+          if (mounted) {
+            setState(() => _roundnessFraction = _roundnessCtrl!.value);
+          }
+        })
+        ..animateTo(1.0);
     } else if (!crossedNow && _pastThreshold) {
       // ── Re-engaging (back below threshold) ──
       _pastThreshold = false;
@@ -619,16 +609,15 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       applyHaptic(style.hapticOnThreshold);
 
       _pushCtrl?.dispose();
-      _pushCtrl =
-          SingleMotionController(
-              motion: _kDetachPush.copyWith(stiffness: 800 * multiplier),
-              vsync: this,
-              initialValue: _detachPush,
-            )
-            ..addListener(() {
-              if (mounted) setState(() => _detachPush = _pushCtrl!.value);
-            })
-            ..animateTo(0.0);
+      _pushCtrl = SingleMotionController(
+        motion: _kDetachPush.copyWith(stiffness: 800 * multiplier),
+        vsync: this,
+        initialValue: _detachPush,
+      )
+        ..addListener(() {
+          if (mounted) setState(() => _detachPush = _pushCtrl!.value);
+        })
+        ..animateTo(0.0);
 
       // Compute target neighbour fraction at the new offset.
       _dragOffset = newOffset;
@@ -636,39 +625,37 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
       _dragOffset = savedOffset;
 
       _nbrCtrl?.dispose();
-      _nbrCtrl =
-          SingleMotionController(
-              motion: MaterialSpringMotion.expressiveSpatialDefault().copyWith(
-                stiffness: style.neighbourMotion.stiffness * multiplier,
-                damping: style.neighbourMotion.damping,
-              ),
-              vsync: this,
-              initialValue: _neighbourFraction,
-            )
-            ..addListener(() {
-              if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
-            })
-            ..addStatusListener((s) {
-              if (s == AnimationStatus.completed ||
-                  s == AnimationStatus.dismissed) {
-                _reEngaging = false;
-              }
-            })
-            ..animateTo(target);
+      _nbrCtrl = SingleMotionController(
+        motion: MaterialSpringMotion.expressiveSpatialDefault().copyWith(
+          stiffness: style.neighbourMotion.stiffness * multiplier,
+          damping: style.neighbourMotion.damping,
+        ),
+        vsync: this,
+        initialValue: _neighbourFraction,
+      )
+        ..addListener(() {
+          if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
+        })
+        ..addStatusListener((s) {
+          if (s == AnimationStatus.completed ||
+              s == AnimationStatus.dismissed) {
+            _reEngaging = false;
+          }
+        })
+        ..animateTo(target);
 
       _roundnessCtrl?.dispose();
-      _roundnessCtrl =
-          SingleMotionController(
-              motion: _kReEngageSpring.copyWith(stiffness: 800 * multiplier),
-              vsync: this,
-              initialValue: _roundnessFraction,
-            )
-            ..addListener(() {
-              if (mounted) {
-                setState(() => _roundnessFraction = _roundnessCtrl!.value);
-              }
-            })
-            ..animateTo(target * _kPreThresholdRoundnessScale);
+      _roundnessCtrl = SingleMotionController(
+        motion: _kReEngageSpring.copyWith(stiffness: 800 * multiplier),
+        vsync: this,
+        initialValue: _roundnessFraction,
+      )
+        ..addListener(() {
+          if (mounted) {
+            setState(() => _roundnessFraction = _roundnessCtrl!.value);
+          }
+        })
+        ..animateTo(target * _kPreThresholdRoundnessScale);
     } else if (!_pastThreshold) {
       // ── Normal pre-threshold tracking ──
       if (_reEngaging) {
@@ -769,9 +756,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     _pushCtrl?.stop(canceled: true);
     _roundnessCtrl?.stop(canceled: true);
 
-    final actionList = endToStart
-        ? (style.secondaryActions ?? style.actions)
-        : style.actions;
+    final actionList =
+        endToStart ? (style.secondaryActions ?? style.actions) : style.actions;
 
     if (actionList == null || actionList.isEmpty) return;
 
@@ -851,8 +837,7 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
 
     // Alt/Option, Meta (Cmd), or Ctrl + Arrow Up/Left -> move backward (index - 1)
     // Alt/Option, Meta (Cmd), or Ctrl + Arrow Down/Right -> move forward (index + 1)
-    final isModifier =
-        HardwareKeyboard.instance.isAltPressed ||
+    final isModifier = HardwareKeyboard.instance.isAltPressed ||
         HardwareKeyboard.instance.isMetaPressed ||
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isLogicalKeyPressed(LogicalKeyboardKey.alt) ||
@@ -907,9 +892,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
         !HardwareKeyboard.instance.isShiftPressed) {
       if (_dragSlotRef == slot &&
           (_dragOffset.abs() > 0 || _pastActionThreshold)) {
-        final actionList = _dragOffset < 0
-            ? (s.secondaryActions ?? s.actions)
-            : s.actions;
+        final actionList =
+            _dragOffset < 0 ? (s.secondaryActions ?? s.actions) : s.actions;
         if (actionList != null && actionList.isNotEmpty) {
           slot.getActionFocusNode(0).requestFocus();
           return KeyEventResult.handled;
@@ -1013,9 +997,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     if (event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.space) {
       if (_dragSlotRef == slot && _dragOffset.abs() > 0) {
-        final actionList = _dragOffset < 0
-            ? (s.secondaryActions ?? s.actions)
-            : s.actions;
+        final actionList =
+            _dragOffset < 0 ? (s.secondaryActions ?? s.actions) : s.actions;
         if (actionList != null && actionList.isNotEmpty) {
           final primary = actionList.firstWhere(
             (a) => a.isPrimary,
@@ -1042,8 +1025,7 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
   ) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-    final isShift =
-        HardwareKeyboard.instance.isShiftPressed ||
+    final isShift = HardwareKeyboard.instance.isShiftPressed ||
         HardwareKeyboard.instance.isLogicalKeyPressed(
           LogicalKeyboardKey.shift,
         ) ||
@@ -1170,51 +1152,48 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     _reEngaging = false;
 
     _springCtrl?.dispose();
-    _springCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _dragOffset,
-          )
-          ..addListener(() {
-            if (mounted) setState(() => _dragOffset = _springCtrl!.value);
-          })
-          ..animateTo(targetOffset);
+    _springCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _dragOffset,
+    )
+      ..addListener(() {
+        if (mounted) setState(() => _dragOffset = _springCtrl!.value);
+      })
+      ..animateTo(targetOffset);
 
     _nbrCtrl?.dispose();
-    _nbrCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _neighbourFraction,
-          )
-          ..addListener(() {
-            if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
-          })
-          ..animateTo(0.0);
+    _nbrCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _neighbourFraction,
+    )
+      ..addListener(() {
+        if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
+      })
+      ..animateTo(0.0);
 
     _roundnessCtrl?.dispose();
-    _roundnessCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _roundnessFraction,
-          )
-          ..addListener(() {
-            if (mounted) {
-              setState(() => _roundnessFraction = _roundnessCtrl!.value);
-            }
-          })
-          ..animateTo(0.0);
+    _roundnessCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _roundnessFraction,
+    )
+      ..addListener(() {
+        if (mounted) {
+          setState(() => _roundnessFraction = _roundnessCtrl!.value);
+        }
+      })
+      ..animateTo(0.0);
   }
 
   double _computeActionsWidth(List<M3ESwipeAction> actionList) {
@@ -1242,59 +1221,56 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     final ref = _dragSlotRef;
 
     _springCtrl?.dispose();
-    _springCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _dragOffset,
-          )
-          ..addListener(() {
-            if (mounted) setState(() => _dragOffset = _springCtrl!.value);
-          })
-          ..addStatusListener((s) {
-            if ((s == AnimationStatus.completed ||
-                    s == AnimationStatus.dismissed) &&
-                mounted &&
-                _dragSlotRef == ref) {
-              _resetDragState();
-            }
-          })
-          ..animateTo(0.0);
+    _springCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _dragOffset,
+    )
+      ..addListener(() {
+        if (mounted) setState(() => _dragOffset = _springCtrl!.value);
+      })
+      ..addStatusListener((s) {
+        if ((s == AnimationStatus.completed ||
+                s == AnimationStatus.dismissed) &&
+            mounted &&
+            _dragSlotRef == ref) {
+          _resetDragState();
+        }
+      })
+      ..animateTo(0.0);
 
     _nbrCtrl?.dispose();
-    _nbrCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _neighbourFraction,
-          )
-          ..addListener(() {
-            if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
-          })
-          ..animateTo(0.0);
+    _nbrCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _neighbourFraction,
+    )
+      ..addListener(() {
+        if (mounted) setState(() => _neighbourFraction = _nbrCtrl!.value);
+      })
+      ..animateTo(0.0);
 
     _roundnessCtrl?.dispose();
-    _roundnessCtrl =
-        SingleMotionController(
-            motion: M3EMotion.custom(
-              stiffness: style.snapBackMotion.stiffness * speedMul,
-              damping: style.snapBackMotion.damping,
-            ).toMotion(),
-            vsync: this,
-            initialValue: _roundnessFraction,
-          )
-          ..addListener(() {
-            if (mounted) {
-              setState(() => _roundnessFraction = _roundnessCtrl!.value);
-            }
-          })
-          ..animateTo(0.0);
+    _roundnessCtrl = SingleMotionController(
+      motion: M3EMotion.custom(
+        stiffness: style.snapBackMotion.stiffness * speedMul,
+        damping: style.snapBackMotion.damping,
+      ).toMotion(),
+      vsync: this,
+      initialValue: _roundnessFraction,
+    )
+      ..addListener(() {
+        if (mounted) {
+          setState(() => _roundnessFraction = _roundnessCtrl!.value);
+        }
+      })
+      ..animateTo(0.0);
   }
 
   // ── Dismiss (above threshold release) ──
@@ -1490,15 +1466,14 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
         : (s.secondaryBackgroundBorderRadius ?? s.backgroundBorderRadius);
     final cardRadius = s.selectedBorderRadius ?? s.outerRadius;
 
-    final List<M3ESwipeAction>? activeActions = swipingRight
-        ? s.actions
-        : (s.secondaryActions ?? s.actions);
+    final List<M3ESwipeAction>? activeActions =
+        swipingRight ? s.actions : (s.secondaryActions ?? s.actions);
     final Widget? effectiveBg =
         activeActions != null && activeActions.isNotEmpty
-        ? _buildActionsRow(slot, activeActions, 1.0, swipingRight)
-        : (swipingRight
-              ? s.background
-              : (s.secondaryBackground ?? s.background));
+            ? _buildActionsRow(slot, activeActions, 1.0, swipingRight)
+            : (swipingRight
+                ? s.background
+                : (s.secondaryBackground ?? s.background));
 
     return IgnorePointer(
       child: AnimatedBuilder(
@@ -1515,8 +1490,7 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                       valueListenable: slot.flyNotifier,
                       builder: (_, flyOff, child) {
                         final progress = flyOff.abs();
-                        final swipingRight =
-                            slot.dismissedDirection ==
+                        final swipingRight = slot.dismissedDirection ==
                             DismissDirection.startToEnd;
                         return Positioned.fill(
                           bottom: s.gap,
@@ -1563,14 +1537,12 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                             child: _FlyingCard(
                               key: ValueKey('fly_${slot.identity.hashCode}'),
                               borderRadius: cardRadius,
-                              color:
-                                  s.color ??
+                              color: s.color ??
                                   Theme.of(
                                     context,
                                   ).colorScheme.surfaceContainer,
-                              elevation: s.elevation > 0
-                                  ? s.elevation + 6
-                                  : 0.0,
+                              elevation:
+                                  s.elevation > 0 ? s.elevation + 6 : 0.0,
                               boxShadow: s.boxShadow,
                               border: s.border,
                               padding: s.padding ?? const EdgeInsets.all(16),
@@ -1634,18 +1606,16 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     final nOff = computeNeighbourOffset(slotPos, dragPos);
 
     // Active background based on swipe direction.
-    final bool swipingRight = _dragOffset != 0
-        ? _dragOffset > 0
-        : _targetOffset > 0;
-    final List<M3ESwipeAction>? activeActions = swipingRight
-        ? s.actions
-        : (s.secondaryActions ?? s.actions);
+    final bool swipingRight =
+        _dragOffset != 0 ? _dragOffset > 0 : _targetOffset > 0;
+    final List<M3ESwipeAction>? activeActions =
+        swipingRight ? s.actions : (s.secondaryActions ?? s.actions);
 
     final Widget? activeBg = activeActions != null && activeActions.isNotEmpty
         ? _buildActionsRow(slot, activeActions, _dragProgress, swipingRight)
         : (swipingRight
-              ? s.background
-              : (s.secondaryBackground ?? s.background));
+            ? s.background
+            : (s.secondaryBackground ?? s.background));
 
     final borderRadius = swipingRight
         ? s.backgroundBorderRadius
@@ -1654,11 +1624,10 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
     final actionW = (activeActions != null && activeActions.isNotEmpty)
         ? _computeActionsWidth(activeActions)
         : 0.0;
-    final bgW =
-        (_dragOffset != 0
-                ? _dragOffset.abs()
-                : (_pastActionThreshold ? actionW : 0.0))
-            .clamp(0.0, double.infinity);
+    final bgW = (_dragOffset != 0
+            ? _dragOffset.abs()
+            : (_pastActionThreshold ? actionW : 0.0))
+        .clamp(0.0, double.infinity);
 
     return RepaintBoundary(
       child: Padding(
@@ -1734,15 +1703,14 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                       key: ValueKey('card_${slot.identity.hashCode}'),
                       cardKey: _measureKey(slot),
                       borderRadius: br,
-                      color:
-                          s.color ??
+                      color: s.color ??
                           Theme.of(context).colorScheme.surfaceContainer,
                       elevation: (isDragged && s.elevation > 0)
                           ? s.elevation + 6
                           : s.elevation,
                       boxShadow: s.boxShadow,
                       border: s.border,
-                      foreground: s.foreground?.call(br),
+                      foreground: s.foreground,
                       isDragged: isDragged,
                       hasActiveDrag: _dragSlotRef != null,
                       child: Listener(
@@ -1791,17 +1759,15 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                             onTapCallback!(slotPos);
                             applyHaptic(s.hapticOnTap);
                           },
-                          onDoubleTap:
-                              s.actionRevealTrigger ==
+                          onDoubleTap: s.actionRevealTrigger ==
                                   M3EActionRevealTrigger.doubleTap
                               ? () =>
-                                    toggleRevealActions(slot, endToStart: true)
+                                  toggleRevealActions(slot, endToStart: true)
                               : null,
-                          onLongPress:
-                              s.actionRevealTrigger ==
+                          onLongPress: s.actionRevealTrigger ==
                                   M3EActionRevealTrigger.longPress
                               ? () =>
-                                    toggleRevealActions(slot, endToStart: true)
+                                  toggleRevealActions(slot, endToStart: true)
                               : null,
                           child: ValueListenableBuilder<bool>(
                             valueListenable: slot.isPressedNotifier,
@@ -1836,9 +1802,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
   Widget _buildActiveBackground(Widget? bg, double progress) {
     if (bg == null) return const SizedBox.shrink();
 
-    final iconOpacity = progress < 0.3
-        ? 0.0
-        : ((progress - 0.3) / 0.7).clamp(0.0, 1.0);
+    final iconOpacity =
+        progress < 0.3 ? 0.0 : ((progress - 0.3) / 0.7).clamp(0.0, 1.0);
     final iconScale = progress < 0.3
         ? 0.8
         : (0.8 + ((progress - 0.3) / 0.7) * 0.2).clamp(0.0, 1.0);
@@ -1933,13 +1898,11 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
 
         return Container(
           color: Colors.transparent,
-          alignment: swipingRight
-              ? Alignment.centerLeft
-              : Alignment.centerRight,
+          alignment:
+              swipingRight ? Alignment.centerLeft : Alignment.centerRight,
           child: OverflowBox(
-            alignment: swipingRight
-                ? Alignment.centerLeft
-                : Alignment.centerRight,
+            alignment:
+                swipingRight ? Alignment.centerLeft : Alignment.centerRight,
             minWidth: 0,
             maxWidth: double.infinity,
             minHeight: 0,
@@ -1957,9 +1920,8 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                     for (int i = 0; i < actionList.length; i++) ...[
                       if (i > 0 && spacing > 0) SizedBox(width: spacing),
                       () {
-                        final orderIndex = swipingRight
-                            ? i
-                            : (actionList.length - 1 - i);
+                        final orderIndex =
+                            swipingRight ? i : (actionList.length - 1 - i);
                         final action = actionList[i];
                         final targetWidth = action.width;
 
@@ -1970,12 +1932,12 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
 
                         final double buttonProgress =
                             (currentOffset <= startOffset)
-                            ? 0.0
-                            : (currentOffset >= endOffset)
-                            ? 1.0
-                            : ((currentOffset - startOffset) /
-                                      (endOffset - startOffset))
-                                  .clamp(0.0, 1.0);
+                                ? 0.0
+                                : (currentOffset >= endOffset)
+                                    ? 1.0
+                                    : ((currentOffset - startOffset) /
+                                            (endOffset - startOffset))
+                                        .clamp(0.0, 1.0);
 
                         final double pillWidth =
                             (targetWidth * (0.2 + 0.8 * buttonProgress) +
@@ -1983,8 +1945,7 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                                 .clamp(0.0, targetWidth + 48.0);
 
                         final actionFocusNode = slot.getActionFocusNode(i);
-                        final double buttonHeight =
-                            action.height ??
+                        final double buttonHeight = action.height ??
                             math.max(28.0, availableHeight - 8.0);
 
                         return Opacity(
@@ -1998,13 +1959,13 @@ mixin M3EDismissibleCardMixin<T extends StatefulWidget>
                                 focusNode: actionFocusNode,
                                 onKeyEvent: (node, event) =>
                                     _handleActionButtonKeyEvent(
-                                      node,
-                                      event,
-                                      slot,
-                                      i,
-                                      actionList,
-                                      swipingRight,
-                                    ),
+                                  node,
+                                  event,
+                                  slot,
+                                  i,
+                                  actionList,
+                                  swipingRight,
+                                ),
                                 onTriggered: () {
                                   _springBack(1.0);
                                 },
@@ -2036,7 +1997,7 @@ class _AnimatedCard extends StatefulWidget {
   final double elevation;
   final List<BoxShadow>? boxShadow;
   final BorderSide? border;
-  final Decoration? foreground;
+  final Decoration Function(BorderRadius, BuildContext)? foreground;
   final bool isDragged;
   final bool hasActiveDrag;
   final Widget child;
@@ -2123,7 +2084,10 @@ class _AnimatedCardState extends State<_AnimatedCard> {
           : const Duration(milliseconds: 520),
       curve: _kCardSettleCurve,
       decoration: _decoration,
-      foregroundDecoration: widget.foreground,
+      foregroundDecoration: widget.foreground?.call(
+        widget.borderRadius,
+        context,
+      ),
       clipBehavior: Clip.antiAlias,
       child: Material(
         key: widget.cardKey,

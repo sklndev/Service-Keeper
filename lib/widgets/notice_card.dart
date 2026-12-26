@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'surfaces.dart';
+import 'smooth_size.dart';
+import '../look.dart';
+import 'glass_rim.dart';
 
 enum NoticeTone { tip, warning, problem }
 
@@ -42,58 +45,75 @@ class _NoticeCardState extends State<NoticeCard> {
       NoticeTone.problem => (cs.errorContainer, cs.onErrorContainer),
     };
 
+    final action = actionLabel == null
+        ? null
+        : TextButton(
+            style: TextButton.styleFrom(foregroundColor: ink),
+            onPressed: onAction,
+            child: Text(actionLabel),
+          );
+    final glass = Surfaces.of(context).cards == Finish.liquid;
+    // Beside a long label the text would be a narrow column.
+    final below = (actionLabel?.length ?? 0) > 14;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Material(
-        color: fill,
-        borderRadius: BorderRadius.circular(Surfaces.of(context).outer),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onAction ?? () => setState(() => _whole = !_whole),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(icon, size: 20, color: ink),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: AnimatedSize(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    alignment: Alignment.topCenter,
-                    child: Text(text,
-                        maxLines: _whole || onAction != null ? null : 3,
-                        overflow: _whole || onAction != null
-                            ? null
-                            : TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(fontSize: 13, height: 1.4, color: ink)),
-                  ),
+      child: Glass(
+          on: glass,
+          radius: BorderRadius.circular(Surfaces.of(context).outer),
+          child: Material(
+            color: fill.withValues(alpha: glass ? 0.5 : 1),
+            borderRadius: BorderRadius.circular(Surfaces.of(context).outer),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onAction ?? () => setState(() => _whole = !_whole),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 20, color: ink),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SmoothSize(
+                            duration: const Duration(milliseconds: 220),
+                            child: Text(text,
+                                maxLines: _whole || onAction != null ? null : 3,
+                                overflow: _whole || onAction != null
+                                    ? null
+                                    : TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 13, height: 1.4, color: ink)),
+                          ),
+                          if (action != null && below)
+                            Transform.translate(
+                                // Its words line up with the text, not its edge.
+                                offset: const Offset(-12, 4),
+                                child: action),
+                        ],
+                      ),
+                    ),
+                    if (action != null && !below) ...[
+                      const SizedBox(width: 4),
+                      action,
+                    ],
+                    if (onDismiss != null)
+                      IconButton(
+                        onPressed: onDismiss,
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
+                        icon: Icon(Icons.close, size: 18, color: ink),
+                      )
+                    else
+                      const SizedBox(width: 8),
+                  ],
                 ),
-                if (actionLabel != null) ...[
-                  const SizedBox(width: 4),
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: ink),
-                    onPressed: onAction,
-                    child: Text(actionLabel),
-                  ),
-                ],
-                if (onDismiss != null)
-                  IconButton(
-                    onPressed: onDismiss,
-                    tooltip:
-                        MaterialLocalizations.of(context).closeButtonTooltip,
-                    icon: Icon(Icons.close, size: 18, color: ink),
-                  )
-                else
-                  const SizedBox(width: 8),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
+          )),
     );
   }
 }

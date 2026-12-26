@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:service_keeper/l10n/generated/app_localizations.dart';
 import 'package:service_keeper/widgets/action_sheet.dart';
 import 'package:service_keeper/widgets/app_group_card.dart';
+import 'package:service_keeper/widgets/surfaces.dart';
 
 const _name = 'Notification History Pro Extended Edition';
 
@@ -18,11 +19,13 @@ Future<void> _pump(
   void Function(int)? onState,
   void Function(String)? onAction,
   VoidCallback? onSelect,
+  bool compact = false,
 }) async {
   tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
+    theme: ThemeData(extensions: [Surfaces(compact: compact)]),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     builder: (context, child) => MediaQuery(
@@ -59,6 +62,33 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('compact: one row with the mode, the first action and More',
+      (tester) async {
+    final picked = <int>[];
+    final done = <String>[];
+    await _pump(tester,
+        expanded: true,
+        compact: true,
+        state: 2,
+        onState: picked.add,
+        onAction: done.add);
+    expect(find.text('History'), findsNothing);
+    expect(find.text('Off'), findsNothing);
+
+    await tester.tap(find.text('Restart'));
+    await tester.tap(find.text('Notify'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Off'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(done, ['a', 'b']);
+    expect(picked, [0]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the mode is picked by name, inside the open card',
       (tester) async {
     final picked = <int>[];
@@ -113,8 +143,7 @@ void main() {
 
   testWidgets('a missing app says so, and large text still fits',
       (tester) async {
-    await _pump(tester,
-        state: 0, missing: true, expanded: true, textScale: 2);
+    await _pump(tester, state: 0, missing: true, expanded: true, textScale: 2);
     expect(tester.takeException(), isNull);
     expect(find.text('App not installed'), findsOneWidget);
   });

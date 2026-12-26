@@ -85,8 +85,7 @@ class ServiceManager {
 
   /// Returns null if Shizuku exec fails (can't determine state).
   Future<bool?> isServiceRunning(MonitoredService service) async =>
-      (await runningIn(service.packageName))
-          ?.contains(service.fullServiceName);
+      (await runningIn(service.packageName))?.contains(service.fullServiceName);
 
   /// Start (or restart) a service. Returns (success, detail).
   /// When detail == [viaAppLaunch], the caller must NOT verify via

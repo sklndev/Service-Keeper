@@ -16,8 +16,8 @@ void main() {
 
     expect(gap(DateTime(2026, 5, 1, 1), DateTime(2026, 5, 1, 2)).within(now),
         isNull);
-    final cut = gap(DateTime(2026, 5, 1, 1), DateTime(2026, 5, 2, 0, 15))
-        .within(now)!;
+    final cut =
+        gap(DateTime(2026, 5, 1, 1), DateTime(2026, 5, 2, 0, 15)).within(now)!;
     expect(cut.from, DateTime(2026, 5, 1, 12, 15));
     final (from, to) = cut.ages(now);
     expect(from, 0);

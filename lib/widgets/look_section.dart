@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +16,8 @@ import 'setting_choice.dart';
 import 'setting_slider.dart';
 import 'setting_switch.dart';
 import 'style_picker.dart';
+import 'smooth_size.dart';
+import 'keeper_dialog.dart';
 
 /// Colours to start from. Null is the app's own.
 const _seeds = <int?>[
@@ -27,9 +31,10 @@ const _seeds = <int?>[
   0xFF6B7280, // slate
 ];
 
-/// Everything about how the app looks, as rows for a settings section.
+/// Everything about how the app looks, as rows for three settings sections.
 /// [picking] shows the maker of new colours.
-List<Widget> lookRows(BuildContext context, Look look,
+({List<Widget> style, List<Widget> cards, List<Widget> effects}) lookRows(
+    BuildContext context, Look look,
     {required bool picking, required VoidCallback onPick}) {
   final l10n = context.l10n;
   final theme = Theme.of(context);
@@ -64,7 +69,7 @@ List<Widget> lookRows(BuildContext context, Look look,
   }
 
   Future<void> forget(int seed) async {
-    final ok = await showDialog<bool>(
+    final ok = await showKeeperDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.lookForgetColour),
@@ -91,11 +96,12 @@ List<Widget> lookRows(BuildContext context, Look look,
 
   Widget finish(
           IconData icon, String title, Finish value, Look Function(Finish) set,
-          {String? tip}) =>
+          {String? tip, String? note}) =>
       SettingChoice<Finish>(
         icon: icon,
         title: title,
         tip: tip,
+        note: note,
         value: value,
         options: [
           (Finish.solid, l10n.finishSolid, null),
@@ -105,238 +111,311 @@ List<Widget> lookRows(BuildContext context, Look look,
         onChanged: (v) => saveLook(set(v)),
       );
 
-  return [
-    block(
-      l10n.lookStyle,
-      StylePicker(
-          look: look, onPicked: (style) => saveLook(look.withStyle(style))),
-    ),
-    finish(Icons.view_agenda_outlined, l10n.lookCards, look.cards,
-        (v) => look.copyWith(cards: v),
-        tip: l10n.lookCardsTip),
-    finish(Icons.smart_button_outlined, l10n.lookButtons, look.buttons,
-        (v) => look.copyWith(buttons: v)),
-    block(
-      l10n.lookTheme,
-      ConnectedChoice(
-        value: ThemeMode.values.indexOf(look.themeMode),
-        options: [
-          (Icons.brightness_auto_outlined, l10n.lookSystem),
-          (Icons.light_mode_outlined, l10n.lookLight),
-          (Icons.dark_mode_outlined, l10n.lookDark),
-        ],
-        onChanged: (i) =>
-            saveLook(look.copyWith(themeMode: ThemeMode.values[i])),
+  return (
+    style: [
+      block(
+        l10n.lookStyle,
+        StylePicker(
+            look: look, onPicked: (style) => saveLook(look.withStyle(style))),
       ),
-    ),
-    // Nothing to see in a light theme.
-    if (look.themeMode != ThemeMode.light)
-      SettingSwitch(
-        icon: Icons.contrast,
-        title: l10n.lookBlack,
-        tip: l10n.lookBlackTip,
-        value: look.pureBlack,
-        onChanged: (v) => saveLook(look.copyWith(pureBlack: v)),
+      block(
+        l10n.lookTheme,
+        ConnectedChoice(
+          value: ThemeMode.values.indexOf(look.themeMode),
+          options: [
+            (Icons.brightness_auto_outlined, l10n.lookSystem),
+            (Icons.light_mode_outlined, l10n.lookLight),
+            (Icons.dark_mode_outlined, l10n.lookDark),
+          ],
+          onChanged: (i) =>
+              saveLook(look.copyWith(themeMode: ThemeMode.values[i])),
+        ),
       ),
-    block(
-      l10n.lookColour,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _Swatch(
-                icon: Icons.wallpaper,
-                label: l10n.lookWallpaper,
-                selected: wallpaper,
-                onTap: () async {
-                  await _setWallpaper(true);
-                  await saveLook(
-                      lookNotifier.value.copyWith(styleColour: false));
+      // Nothing to see in a light theme.
+      if (look.themeMode != ThemeMode.light)
+        SettingSwitch(
+          icon: Icons.contrast,
+          title: l10n.lookBlack,
+          tip: l10n.lookBlackTip,
+          value: look.pureBlack,
+          onChanged: (v) => saveLook(look.copyWith(pureBlack: v)),
+        ),
+      block(
+        l10n.lookColour,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _Swatch(
+                  icon: Icons.wallpaper,
+                  label: l10n.lookWallpaper,
+                  selected: wallpaper,
+                  onTap: () async {
+                    await _setWallpaper(true);
+                    await saveLook(
+                        lookNotifier.value.copyWith(styleColour: false));
+                  },
+                ),
+                if (look.style.isPlatform)
+                  _Swatch(
+                    icon: Icons.smartphone,
+                    label: l10n.lookStyleColour,
+                    selected: native,
+                    onTap: () => saveLook(look.copyWith(styleColour: true)),
+                  ),
+                for (final seed in [..._seeds, ...look.savedSeeds])
+                  _Swatch(
+                    scheme: seedScheme(seed == null ? brandSeed : Color(seed),
+                        theme.brightness, look.palette),
+                    label: seed == null
+                        ? l10n.lookOwnColour
+                        : '#${seed.toRadixString(16).substring(2)}',
+                    selected: !wallpaper && !native && look.seed == seed,
+                    onTap: () => pickSeed(seed),
+                    onLongPress: look.savedSeeds.contains(seed)
+                        ? () => forget(seed!)
+                        : null,
+                  ),
+                _Swatch(
+                  icon: picking ? Icons.expand_less : Icons.add,
+                  label: l10n.lookCustomColour,
+                  selected: false,
+                  onTap: onPick,
+                ),
+              ],
+            ),
+            SmoothSize(
+              child: !picking
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: ColourPicker(
+                        seed: look.seed ?? brandSeed.toARGB32(),
+                        onPicked: pickSeed,
+                        onSaved: (seed) async {
+                          await pickSeed(seed);
+                          final now = lookNotifier.value;
+                          if (![..._seeds, ...now.savedSeeds].contains(seed)) {
+                            await saveLook(now.copyWith(
+                                savedSeeds: [...now.savedSeeds, seed]));
+                          }
+                          onPick();
+                        },
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 14),
+            _Preview(cs),
+          ],
+        ),
+      ),
+      block(
+        l10n.lookPalette,
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (variant, label) in [
+              (DynamicSchemeVariant.tonalSpot, l10n.lookTonal),
+              (DynamicSchemeVariant.neutral, l10n.lookNeutral),
+              (DynamicSchemeVariant.vibrant, l10n.lookVibrant),
+              (DynamicSchemeVariant.expressive, l10n.lookExpressive),
+              (DynamicSchemeVariant.rainbow, l10n.lookRainbow),
+              (DynamicSchemeVariant.monochrome, l10n.lookMonochrome),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: look.palette == variant,
+                onSelected: (_) {
+                  Haptics.tick();
+                  saveLook(look.copyWith(palette: variant));
                 },
               ),
-              if (look.style.isPlatform)
-                _Swatch(
-                  icon: Icons.smartphone,
-                  label: l10n.lookStyleColour,
-                  selected: native,
-                  onTap: () => saveLook(look.copyWith(styleColour: true)),
-                ),
-              for (final seed in [..._seeds, ...look.savedSeeds])
-                _Swatch(
-                  scheme: seedScheme(seed == null ? brandSeed : Color(seed),
-                      theme.brightness, look.palette),
-                  label: seed == null
-                      ? l10n.lookOwnColour
-                      : '#${seed.toRadixString(16).substring(2)}',
-                  selected: !wallpaper && !native && look.seed == seed,
-                  onTap: () => pickSeed(seed),
-                  onLongPress: look.savedSeeds.contains(seed)
-                      ? () => forget(seed!)
-                      : null,
-                ),
-              _Swatch(
-                icon: picking ? Icons.expand_less : Icons.add,
-                label: l10n.lookCustomColour,
-                selected: false,
-                onTap: onPick,
-              ),
-            ],
-          ),
-          AnimatedSize(
-            duration: Duration(
-                milliseconds:
-                    MediaQuery.disableAnimationsOf(context) ? 0 : 260),
-            curve: settleCurve,
-            alignment: Alignment.topCenter,
-            child: !picking
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: ColourPicker(
-                      seed: look.seed ?? brandSeed.toARGB32(),
-                      onPicked: pickSeed,
-                      onSaved: (seed) async {
-                        await pickSeed(seed);
-                        final now = lookNotifier.value;
-                        if (![..._seeds, ...now.savedSeeds].contains(seed)) {
-                          await saveLook(now
-                              .copyWith(savedSeeds: [...now.savedSeeds, seed]));
-                        }
-                        onPick();
-                      },
-                    ),
-                  ),
-          ),
-          const SizedBox(height: 14),
-          _Preview(cs),
-        ],
-      ),
-    ),
-    block(
-      l10n.lookPalette,
-      Wrap(
-        spacing: 8,
-        children: [
-          for (final (variant, label) in [
-            (DynamicSchemeVariant.tonalSpot, l10n.lookTonal),
-            (DynamicSchemeVariant.neutral, l10n.lookNeutral),
-            (DynamicSchemeVariant.vibrant, l10n.lookVibrant),
-            (DynamicSchemeVariant.expressive, l10n.lookExpressive),
-            (DynamicSchemeVariant.rainbow, l10n.lookRainbow),
-            (DynamicSchemeVariant.monochrome, l10n.lookMonochrome),
-          ])
-            ChoiceChip(
-              label: Text(label),
-              selected: look.palette == variant,
-              onSelected: (_) {
-                Haptics.tick();
-                saveLook(look.copyWith(palette: variant));
-              },
-            ),
-        ],
-      ),
-      tip: l10n.lookPaletteTip,
-    ),
-    SettingSlider(
-      icon: Icons.tonality,
-      title: l10n.lookShading,
-      tip: l10n.lookShadingNote,
-      value: look.shading,
-      max: 2,
-      divisions: 20,
-      live: true,
-      enabled: !black,
-      onBlocked: blocked,
-      onChanged: (v) => saveLook(lookNotifier.value.copyWith(shading: v)),
-    ),
-    SettingSlider(
-      icon: Icons.format_size,
-      title: l10n.lookScale,
-      tip: l10n.lookScaleTip,
-      value: look.scale,
-      min: 0.8,
-      max: 1.2,
-      divisions: 8,
-      onChanged: (v) => saveLook(lookNotifier.value.copyWith(scale: v)),
-    ),
-    SettingChoice<Backdrop>(
-      icon: Icons.gradient,
-      title: l10n.lookBackdrop,
-      tip: l10n.lookBackdropTip,
-      value: black ? Backdrop.plain : look.backdrop,
-      options: [
-        (Backdrop.plain, l10n.lookBackdropPlain, null),
-        (Backdrop.gradient, l10n.lookBackdropGradient, null),
-        (Backdrop.mesh, l10n.lookBackdropMesh, l10n.lookBackdropMeshShort),
-        (
-          Backdrop.moving,
-          l10n.lookBackdropMoving,
-          l10n.lookBackdropMovingShort
+          ],
         ),
-      ],
-      enabled: !black,
-      onBlocked: blocked,
-      onChanged: (v) => saveLook(look.copyWith(backdrop: v)),
-    ),
-    SettingSwitch(
-      icon: Icons.blur_on,
-      title: l10n.lookBlur,
-      note: l10n.lookBlurNote,
-      value: look.blur,
-      onChanged: (v) => saveLook(look.copyWith(blur: v)),
-    ),
-    ValueListenableBuilder<bool>(
-      valueListenable: colorfulCardsNotifier,
-      builder: (context, on, _) => SettingSwitch(
-        icon: Icons.style_outlined,
-        title: l10n.colorfulAppCards,
-        tip: l10n.colorfulCardsInfo,
-        value: on,
-        onChanged: _setColourful,
+        tip: l10n.lookPaletteTip,
       ),
-    ),
-    SettingSwitch(
-      icon: Icons.vertical_split_outlined,
-      title: l10n.lookStripe,
-      note: l10n.lookStripeNote,
-      value: look.statusStripe,
-      onChanged: (v) => saveLook(look.copyWith(statusStripe: v)),
-    ),
-    if (colorfulCardsNotifier.value)
-      SettingSwitch(
+      SettingSlider(
+        icon: Icons.tonality,
+        title: l10n.lookShading,
+        tip: l10n.lookShadingNote,
+        value: look.shading,
+        max: 2,
+        divisions: 20,
+        live: true,
+        enabled: !black,
+        onBlocked: blocked,
+        onChanged: (v) => saveLook(lookNotifier.value.copyWith(shading: v)),
+      ),
+      SettingChoice<AppFont>(
+        icon: Icons.font_download_outlined,
+        title: l10n.lookFont,
+        tip: l10n.lookFontTip,
+        value: look.font,
+        options: [
+          (AppFont.inter, 'Inter', null),
+          (AppFont.system, l10n.lookFontSystem, null),
+          (AppFont.custom, l10n.lookFontOwn, l10n.lookFontOwnShort),
+        ],
+        onChanged: (font) async {
+          if (font == AppFont.custom && !await _pickFont(context)) return;
+          await saveLook(lookNotifier.value.copyWith(font: font));
+        },
+      ),
+      SettingSlider(
+        icon: Icons.format_size,
+        title: l10n.lookScale,
+        tip: l10n.lookScaleTip,
+        value: look.scale,
+        min: 0.8,
+        max: 1.2,
+        divisions: 8,
+        onChanged: (v) => saveLook(lookNotifier.value.copyWith(scale: v)),
+      ),
+    ],
+    cards: [
+      finish(Icons.view_agenda_outlined, l10n.lookCards, look.cards,
+          (v) => look.copyWith(cards: v),
+          tip: l10n.lookCardsTip,
+          note: look.cards == Finish.liquid ? l10n.lookCardsCost : null),
+      SettingSlider(
         icon: Icons.opacity,
-        title: l10n.lookMuted,
-        note: l10n.lookMutedNote,
-        value: look.mutedCards,
-        onChanged: (v) => saveLook(look.copyWith(mutedCards: v)),
+        title: l10n.lookCardOpacity,
+        value: look.cardOpacity,
+        min: 0.1,
+        max: 1,
+        divisions: 18,
+        live: true,
+        onChanged: (v) => saveLook(lookNotifier.value.copyWith(cardOpacity: v)),
       ),
-    if (colorfulCardsNotifier.value)
-      SettingSwitch(
-        icon: Icons.gradient,
-        title: l10n.lookFade,
-        note: l10n.lookFadeNote,
-        value: look.fadeCards,
-        onChanged: (v) => saveLook(look.copyWith(fadeCards: v)),
-      ),
-    SettingChoice<AppFont>(
-      icon: Icons.font_download_outlined,
-      title: l10n.lookFont,
-      tip: l10n.lookFontTip,
-      value: look.font,
-      options: [
-        (AppFont.inter, 'Inter', null),
-        (AppFont.system, l10n.lookFontSystem, null),
-        (AppFont.custom, l10n.lookFontOwn, l10n.lookFontOwnShort),
+      // The styles that copy a system have rows instead of cards.
+      if (!look.style.isPlatform) ...[
+        SettingSwitch(
+          icon: Icons.border_style,
+          title: l10n.lookBorder,
+          value: look.cardBorder,
+          onChanged: (v) => saveLook(look.copyWith(cardBorder: v)),
+        ),
+        if (look.cardBorder) ...[
+          SettingChoice<bool>(
+            icon: Icons.border_color_outlined,
+            title: l10n.lookBorderColour,
+            value: look.appBorder,
+            note: look.appBorder && !colorfulCardsNotifier.value
+                ? l10n.lookBorderNeedsColour
+                : null,
+            options: [
+              (false, l10n.lookBorderNormal, null),
+              (true, l10n.lookBorderApp, l10n.lookBorderAppNote),
+            ],
+            // A colour as faint as the grey line would not show.
+            onChanged: (v) => saveLook(look.copyWith(
+                appBorder: v,
+                borderOpacity: v
+                    ? math.max(look.borderOpacity, 0.6)
+                    : math.min(look.borderOpacity, 0.07))),
+          ),
+          SettingSlider(
+            icon: Icons.line_weight,
+            title: l10n.lookBorderOpacity,
+            value: look.borderOpacity,
+            max: 1,
+            divisions: 100,
+            live: true,
+            onChanged: (v) =>
+                saveLook(lookNotifier.value.copyWith(borderOpacity: v)),
+          ),
+        ],
       ],
-      onChanged: (font) async {
-        if (font == AppFont.custom && !await _pickFont(context)) return;
-        await saveLook(lookNotifier.value.copyWith(font: font));
-      },
-    ),
-  ];
+      ValueListenableBuilder<bool>(
+        valueListenable: colorfulCardsNotifier,
+        builder: (context, on, _) => SettingSwitch(
+          icon: Icons.style_outlined,
+          title: l10n.colorfulAppCards,
+          tip: l10n.colorfulCardsInfo,
+          value: on,
+          onChanged: _setColourful,
+        ),
+      ),
+      if (colorfulCardsNotifier.value)
+        SettingSwitch(
+          icon: Icons.opacity,
+          title: l10n.lookMuted,
+          note: l10n.lookMutedNote,
+          value: look.mutedCards,
+          onChanged: (v) => saveLook(look.copyWith(mutedCards: v)),
+        ),
+      if (colorfulCardsNotifier.value)
+        SettingSwitch(
+          icon: Icons.gradient,
+          title: l10n.lookFade,
+          note: l10n.lookFadeNote,
+          value: look.fadeCards,
+          onChanged: (v) => saveLook(look.copyWith(fadeCards: v)),
+        ),
+      SettingSwitch(
+        icon: Icons.vertical_split_outlined,
+        title: l10n.lookStripe,
+        note: l10n.lookStripeNote,
+        value: look.statusStripe,
+        onChanged: (v) => saveLook(look.copyWith(statusStripe: v)),
+      ),
+      SettingSwitch(
+        icon: Icons.view_compact_outlined,
+        title: l10n.lookCompact,
+        note: l10n.lookCompactNote,
+        value: look.compactCards,
+        onChanged: (v) => saveLook(look.copyWith(compactCards: v)),
+      ),
+    ],
+    effects: [
+      finish(Icons.smart_button_outlined, l10n.lookButtons, look.buttons,
+          (v) => look.copyWith(buttons: v)),
+      SettingChoice<Backdrop>(
+        icon: Icons.gradient,
+        title: l10n.lookBackdrop,
+        tip: l10n.lookBackdropTip,
+        value: black ? Backdrop.plain : look.backdrop,
+        options: [
+          (Backdrop.plain, l10n.lookBackdropPlain, null),
+          (Backdrop.gradient, l10n.lookBackdropGradient, null),
+          (Backdrop.mesh, l10n.lookBackdropMesh, l10n.lookBackdropMeshShort),
+          (
+            Backdrop.moving,
+            l10n.lookBackdropMoving,
+            l10n.lookBackdropMovingShort
+          ),
+        ],
+        note: black || look.backdrop != Backdrop.moving
+            ? null
+            : look.heavy
+                ? l10n.lookHeavy
+                : l10n.lookMovingCost,
+        enabled: !black,
+        onBlocked: blocked,
+        onChanged: (v) => saveLook(look.copyWith(backdrop: v)),
+      ),
+      SettingSwitch(
+        icon: Icons.blur_on,
+        title: l10n.lookBlur,
+        note: l10n.lookBlurNote,
+        value: look.blur,
+        onChanged: (v) => saveLook(look.copyWith(blur: v)),
+      ),
+      if (look.cards == Finish.liquid ||
+          look.buttons == Finish.liquid ||
+          look.nav == NavStyle.liquid)
+        SettingSwitch(
+          icon: Icons.screen_rotation_alt_outlined,
+          title: l10n.lookTilt,
+          note: look.heavyOn(dark: dark) ? l10n.lookHeavy : l10n.lookTiltNote,
+          value: look.glassTilt,
+          onChanged: (v) => saveLook(look.copyWith(glassTilt: v)),
+        ),
+    ],
+  );
 }
 
 /// Everything a look consists of, back to how the app came.

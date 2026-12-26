@@ -65,13 +65,15 @@ M3EDismissibleCardStyle swipeStyle(
     openGap: s.openGap,
     foreground: rows || s.cards == Finish.solid
         ? null
-        : (radius) => GlassRim(
+        : (radius, card) => GlassRim(
+            box: card,
             radius: radius,
             finish: s.cards,
             dark: cs.brightness == Brightness.dark),
     padding: EdgeInsets.zero,
     color: color,
-    border: s.edge(cs),
+    // In an app's colour the card draws it.
+    border: s.appBorder && !rows ? null : s.edge(cs),
     direction: switch ((right, left)) {
       (null, null) => DismissDirection.none,
       (null, _) => DismissDirection.endToStart,

@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../look.dart';
 import 'surfaces.dart';
+import 'glass_rim.dart';
+import 'tilt.dart';
 
 /// A switch as the chosen style's system draws it.
 class KeeperSwitch extends StatefulWidget {
@@ -30,7 +34,8 @@ class _KeeperSwitchState extends State<KeeperSwitch> {
     final surfaces = Surfaces.of(context);
     final style = surfaces.style;
     final change = widget.onChanged;
-    if (!surfaces.platform) {
+    final glass = surfaces.liquid;
+    if (!surfaces.platform && !glass) {
       return Switch(
         value: widget.value,
         activeTrackColor: widget.accent,
@@ -45,7 +50,7 @@ class _KeeperSwitchState extends State<KeeperSwitch> {
     }
     final still = MediaQuery.disableAnimationsOf(context);
     final size = switch (style) {
-      AppStyle.ios => const Size(64, 28),
+      _ when glass || style == AppStyle.ios => const Size(64, 28),
       AppStyle.oreo => const Size(38, 20),
       _ => const Size(98, 24),
     };
@@ -74,11 +79,12 @@ class _KeeperSwitchState extends State<KeeperSwitch> {
                     size: size,
                     painter: _SwitchPainter(
                       style: style,
+                      glass: glass,
                       on: on,
                       press: press,
                       accent: accent,
                       dark: theme.brightness == Brightness.dark,
-                      label: style != AppStyle.kitkat
+                      label: glass || style != AppStyle.kitkat
                           ? ''
                           : widget.value
                               ? context.l10n.switchOn
@@ -99,15 +105,17 @@ class _KeeperSwitchState extends State<KeeperSwitch> {
 class _SwitchPainter extends CustomPainter {
   _SwitchPainter({
     required this.style,
+    required this.glass,
     required this.on,
     required this.press,
     required this.accent,
     required this.dark,
     required this.label,
     required this.font,
-  });
+  }) : super(repaint: glass ? GlassLight.instance : null);
 
   final AppStyle style;
+  final bool glass;
   final double on, press;
   final Color accent;
   final bool dark;
@@ -116,7 +124,7 @@ class _SwitchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) => switch (style) {
-        AppStyle.ios => _ios(canvas, size),
+        _ when glass || style == AppStyle.ios => _ios(canvas, size),
         AppStyle.oreo => _oreo(canvas, size),
         _ => _holo(canvas, size),
       };
@@ -124,10 +132,18 @@ class _SwitchPainter extends CustomPainter {
   /// iOS 26: a wide capsule thumb that swells into clear glass under a finger.
   void _ios(Canvas canvas, Size size) {
     final off = dark ? const Color(0xFF39393D) : const Color(0xFFE1E1E6);
+    // Glass swells on its way over as well.
+    final press = glass
+        ? math.max(this.press, (4 * on * (1 - on)).clamp(0.0, 1.0))
+        : this.press;
+    final track = RRect.fromRectAndRadius(
+        Offset.zero & size, Radius.circular(size.height / 2));
     canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Offset.zero & size, Radius.circular(size.height / 2)),
-        Paint()..color = Color.lerp(off, accent, on)!);
+        track,
+        Paint()
+          ..color = Color.lerp(glass ? off.withValues(alpha: 0.6) : off,
+              glass ? accent.withValues(alpha: 0.9) : accent, on)!);
+    if (glass) paintGlass(canvas, track, dark: dark, strength: 0.8);
     const thumb = Size(38, 24);
     final centre = Offset(
         2 + thumb.width / 2 + (size.width - thumb.width - 4) * on,
@@ -144,9 +160,14 @@ class _SwitchPainter extends CustomPainter {
           Paint()
             ..color = const Color(0x2E000000)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3))
-      ..drawRRect(shape,
-          Paint()..color = Colors.white.withValues(alpha: 1 - 0.45 * press));
-    if (press > 0) {
+      ..drawRRect(
+          shape,
+          Paint()
+            ..color = Colors.white.withValues(
+                alpha: glass ? 0.88 - 0.68 * press : 1 - 0.45 * press));
+    if (glass) {
+      paintGlass(canvas, shape, dark: dark, raised: true);
+    } else if (press > 0) {
       canvas.drawRRect(
           shape.deflate(0.5),
           Paint()
@@ -217,5 +238,6 @@ class _SwitchPainter extends CustomPainter {
       accent != old.accent ||
       dark != old.dark ||
       label != old.label ||
+      glass != old.glass ||
       style != old.style;
 }

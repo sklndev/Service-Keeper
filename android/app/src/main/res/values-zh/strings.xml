@@ -50,4 +50,21 @@
     <string name="new_access_text">如果 Android 将其关闭，是否自动重新开启？</string>
     <string name="new_access_watch">监控</string>
     <string name="new_access_ignore">不用</string>
+    <string name="widget_description">查看是否全部运行，以及今天重启了什么</string>
+    <string name="widget_all_running">全部运行中</string>
+    <string name="widget_stopped">%1$d 个已停止</string>
+    <string name="widget_not_watching">未在监控</string>
+    <string name="widget_empty">还没有内容</string>
+    <string name="widget_no_restarts">没有重启</string>
+    <string name="widget_down">停止 %1$s</string>
+    <string name="widget_restart">重启</string>
+    <string name="widget_restarting">正在重启…</string>
+    <string name="duration_minutes">%1$d 分钟</string>
+    <string name="duration_hours_minutes">%1$d 小时 %2$d 分钟</string>
+    <plurals name="widget_restarts">
+        <item quantity="other">重启 %d 次</item>
+    </plurals>
+    <plurals name="widget_apps">
+        <item quantity="other">%d 个应用</item>
+    </plurals>
 </resources>

@@ -9,6 +9,7 @@ import '../models/audit_event.dart';
 import '../models/dial_shape.dart';
 import '../models/keeper_gap.dart';
 import '../models/monitored_service.dart';
+import '../models/outage.dart';
 import '../models/watch_summary.dart';
 import '../services/shizuku_service.dart';
 import '../theme.dart';
@@ -16,6 +17,7 @@ import 'balanced_text.dart';
 import 'surfaces.dart';
 import 'wash.dart';
 import 'watch_dial.dart';
+import 'glass_rim.dart';
 
 /// Pins [WatchHeader] and turns the scroll into how far it has unrolled.
 class WatchHeaderDelegate extends SliverPersistentHeaderDelegate {
@@ -90,6 +92,7 @@ class WatchHeader extends StatelessWidget {
     this.onShowRevoked,
     this.onShowFailed,
     this.gaps = const [],
+    this.outages = const [],
     this.appColors,
     this.restarting,
   });
@@ -99,6 +102,9 @@ class WatchHeader extends StatelessWidget {
 
   /// When Service Keeper itself was off.
   final List<KeeperGap> gaps;
+
+  /// When services were down in the last day.
+  final List<Outage> outages;
 
   /// Services back and services to do, while a restart runs.
   final (int, int)? restarting;
@@ -165,20 +171,6 @@ class WatchHeader extends StatelessWidget {
 
   static double collapsedHeight(double top) => top + 156;
 
-  String _uptime(BuildContext context, Duration d) {
-    final l10n = context.l10n;
-    if (d.inDays > 0) {
-      return l10n.durationDaysHoursMinutes('${d.inDays}',
-          '${d.inHours.remainder(24)}', '${d.inMinutes.remainder(60)}');
-    }
-    if (d.inHours > 0) {
-      return l10n.durationHoursMinutes(
-          '${d.inHours}', '${d.inMinutes.remainder(60)}');
-    }
-    if (d.inMinutes > 0) return l10n.durationMinutes('${d.inMinutes}');
-    return l10n.justNow;
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -189,11 +181,6 @@ class WatchHeader extends StatelessWidget {
         loading ? WatchState.checking : watchState(services, ready: ready);
     final slots = clockSlots(restarts, now);
     final events = slots.expand((s) => s);
-    final count = events
-        .where((e) => e.eventType == AuditEventType.restartSuccess)
-        .length;
-    final failed =
-        events.where((e) => e.eventType == AuditEventType.restartFailed).length;
     final stopped = services
         .where((s) => s.enabled && s.state == ServiceState.crashed)
         .toList();
@@ -209,10 +196,28 @@ class WatchHeader extends StatelessWidget {
       }
     }
 
-    final facts = [
-      count == 0 ? l10n.watchNoRestarts : l10n.watchRestarts(count),
-      if (failed > 0) l10n.watchFailed(failed),
+    // An open card narrows the dial to its app, and so the numbers.
+    bool counts(String pkg) => highlightApps?.contains(pkg) ?? true;
+    int of(AuditEventType type) => events
+        .where((e) => e.eventType == type && counts(e.packageName))
+        .length;
+    final down = downtime(outages.where((o) => counts(o.packageName)));
+    final ownCount = of(AuditEventType.restartSuccess);
+    final ownFailed = of(AuditEventType.restartFailed);
+    final facts = <_Fact>[
+      (
+        text: ownCount == 0
+            ? l10n.watchNoRestartHere
+            : l10n.cardRestarts(ownCount),
+        tail: l10n.in24h,
+        bad: false
+      ),
+      if (down.inMinutes > 0)
+        (text: l10n.downFor(durationText(l10n, down)), tail: '', bad: false),
+      if (ownFailed > 0)
+        (text: l10n.watchFailed(ownFailed), tail: '', bad: true),
     ];
+    final factsText = facts.map((f) => f.text + f.tail).join('\n');
     var title = '';
     String? note;
     var noteIsBad = false;
@@ -243,7 +248,11 @@ class WatchHeader extends StatelessWidget {
         final apps = stopped.map((s) => s.packageName).toSet();
         title = l10n.watchServicesStopped(stopped.length);
         note = apps.length == 1
-            ? appName(apps.first)
+            ? [
+                appName(apps.first),
+                if (downSince(outages, apps.first) case final since?)
+                  durationText(l10n, now.difference(since)),
+              ].join(' · ')
             : l10n.watchAppCount(apps.length);
         noteIsBad = true;
         button = FilledButton(
@@ -267,7 +276,7 @@ class WatchHeader extends StatelessWidget {
         title = unstartable == 0
             ? l10n.watchAllRunning
             : l10n.watchRunning(running);
-        note = facts.join('\n');
+        note = factsText;
     }
     if (restarting case (final done, final total)) {
       title = l10n.restarting;
@@ -302,13 +311,13 @@ class WatchHeader extends StatelessWidget {
             now.difference(checkedAt).inMinutes < 1
                 ? l10n.watchCheckedNow
                 : l10n.watchCheckedAgo(
-                    _uptime(context, now.difference(checkedAt))),
+                    durationText(l10n, now.difference(checkedAt))),
           if (unstartable > 0) l10n.cardUnstartable(unstartable),
           if (asleep.inMinutes > 0)
-            l10n.keeperOff(_uptime(context, asleep))
+            l10n.keeperOff(durationText(l10n, asleep))
           else if (shizukuSince != null)
             l10n.watchShizukuUp(
-                _uptime(context, now.difference(shizukuSince!))),
+                durationText(l10n, now.difference(shizukuSince!))),
         ],
     };
 
@@ -328,8 +337,25 @@ class WatchHeader extends StatelessWidget {
       for (final e in slots[at]) {
         byApp[e.packageName] = (byApp[e.packageName] ?? 0) + 1;
       }
+      // Only the ones that were down long enough to say so.
+      final slotStart = clockStart(now).add(
+          Duration(minutes: ((at - clockSlot(now) - 1) % clockSlotCount) * 15));
+      final wasDown = <String, Duration>{};
+      for (final o in outages) {
+        if (o.matters &&
+            o.from.isBefore(slotStart.add(const Duration(minutes: 15))) &&
+            o.to.isAfter(slotStart)) {
+          final longest = wasDown[o.packageName];
+          if (longest == null || o.length > longest) {
+            wasDown[o.packageName] = o.length;
+          }
+        }
+      }
       final names = [
-        for (final a in byApp.entries.take(3))
+        for (final MapEntry(:key, :value) in wasDown.entries)
+          '${appName(key)}, ${l10n.downFor(durationText(l10n, value))}',
+        for (final a
+            in byApp.entries.where((a) => !wasDown.containsKey(a.key)).take(3))
           a.value > 1 ? '${appName(a.key)} ×${a.value}' : appName(a.key),
         if (byApp.length > 3) '+${byApp.length - 3}',
       ];
@@ -341,20 +367,19 @@ class WatchHeader extends StatelessWidget {
       button = null;
       // Nothing can have been restarted while Service Keeper was off.
       if (names.isEmpty) {
-        final slotAge =
-            ((at - clockSlot(now) - 1) % clockSlotCount + 0.5) / clockSlotCount;
+        final age = slotAge(at, now);
         for (final g in today) {
           final (from, to) = g.ages(now);
-          if (slotAge < from - 0.006 || slotAge > to + 0.006) continue;
+          if (age < from - 0.006 || age > to + 0.006) continue;
           note = '${l10n.keeperWasOff}\n'
-              '${_uptime(context, g.length)}, ${gapReason(l10n, g.reason)}';
+              '${durationText(l10n, g.length)}, ${gapReason(l10n, g.reason)}';
         }
       }
     }
 
     // In the ring these are the words under the verdict. They become cards as it
     // opens, unless something more urgent was said there.
-    final morphs = at == null && note != null && note == facts.join('\n');
+    final morphs = at == null && note != null && note == factsText;
     final answer = at == null ? null : note?.replaceAll('\n', ', ');
 
     return LayoutBuilder(builder: (context, constraints) {
@@ -373,10 +398,10 @@ class WatchHeader extends StatelessWidget {
           );
       // The words leave the ring, then arrive as a title, so they never cross
       // the arc while it is opening.
-      final move = t < 0.4 ? 0.0 : 1.0;
-      final shown = t < 0.4
+      final move = t < 0.3 ? 0.0 : 1.0;
+      final shown = t < 0.3
           ? (1 - t / 0.25).clamp(0.0, 1.0)
-          : ((t - 0.55) / 0.3).clamp(0.0, 1.0);
+          : ((t - 0.35) / 0.2).clamp(0.0, 1.0);
       final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
       final spread = textScale.clamp(1.0, 1.35);
 
@@ -393,7 +418,7 @@ class WatchHeader extends StatelessWidget {
       const ringScale = 1.3;
       final scale = lerpDouble(ringScale, 1, move)!;
       final maxTitle = lerpDouble((radius * 2 - 36) / ringScale,
-          width - 20 - 116 - (hasButton ? 104 : 0), move)!;
+          width - 20 - 116 - (hasButton ? 104 * spread : 0), move)!;
       final titleAt = Offset(
         lerpDouble(centre.dx, 20, move)!,
         lerpDouble(centre.dy + titleDy, top + 28, move)!,
@@ -477,6 +502,10 @@ class WatchHeader extends StatelessWidget {
                       // Large text needs the room the hours would take.
                       ringLabels: textScale <= 1.15,
                       gaps: [for (final g in today) g.ages(now)],
+                      outages: [
+                        for (final o in outages)
+                          if (o.matters) o.ages(now)
+                      ].nonNulls.toList(),
                     ),
                   ),
                   if (footnote.isNotEmpty && t < 0.3)
@@ -540,13 +569,18 @@ class WatchHeader extends StatelessWidget {
                       opacity: morphs ? 1 : shown,
                       from: Offset(centre.dx, centre.dy + noteDy),
                       to: Offset(12, top + 132),
+                      floor: math.min(
+                          shape(Offset(view.zoom, view.focus)).at(0.04).$1.dy +
+                              44,
+                          constraints.maxHeight - 22),
                       room: width - 12 - 123,
                       style: theme.textTheme.bodySmall!
                           .copyWith(fontSize: 12, height: 1.3),
                       onTap: [
-                        onShowHistory,
-                        if (lastFailed != null && onShowFailed != null)
-                          () => onShowFailed!(lastFailed!.packageName),
+                        for (final fact in facts)
+                          fact.bad && lastFailed != null && onShowFailed != null
+                              ? () => onShowFailed!(lastFailed!.packageName)
+                              : onShowHistory,
                       ],
                     ),
                   if (note != null && !morphs && t < 0.15)
@@ -665,6 +699,9 @@ class WatchHeader extends StatelessWidget {
   }
 }
 
+/// A number and the words it only needs in the ring.
+typedef _Fact = ({String text, String tail, bool bad});
+
 /// The day's numbers: plain words in the ring, cards on the line. Each one
 /// travels, so it is seen to be the same thing.
 class _Facts extends StatelessWidget {
@@ -674,16 +711,20 @@ class _Facts extends StatelessWidget {
     required this.opacity,
     required this.from,
     required this.to,
+    required this.floor,
     required this.room,
     required this.style,
     required this.onTap,
   });
 
-  final List<String> facts;
+  final List<_Fact> facts;
   final double t, opacity, room;
 
   /// Middle of the first line in the ring, and left middle of the first card.
   final Offset from, to;
+
+  /// The line's lower end while it straightens. They stay under it.
+  final double floor;
   final TextStyle style;
   final List<VoidCallback?> onTap;
 
@@ -691,19 +732,23 @@ class _Facts extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final scaler = MediaQuery.textScalerOf(context);
-    final sizes = [
-      for (final fact in facts)
-        (TextPainter(
-          text: TextSpan(text: fact, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-        )..layout())
-    ];
-    final widths = [for (final p in sizes) p.width + 1];
-    final line = sizes.first.height;
-    for (final p in sizes) {
+    var line = 0.0;
+    double measure(String text) {
+      final p = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      line = math.max(line, p.height);
+      final width = p.width;
       p.dispose();
+      return width;
     }
+
+    final widths = [for (final fact in facts) measure(fact.text) + 1];
+    final tails = [
+      for (final fact in facts) fact.tail.isEmpty ? 0.0 : measure(fact.tail)
+    ];
     const pad = 12.0, gap = 6.0;
     final all = widths.fold(0.0, (sum, w) => sum + w + pad * 2) +
         gap * (facts.length - 1);
@@ -720,35 +765,59 @@ class _Facts extends StatelessWidget {
     var x = to.dx;
     for (final (i, fact) in facts.indexed) {
       final card = (widths[i] + pad * 2) * fit;
-      final width = lerpDouble(widths[i], card, grow)!;
+      final width = lerpDouble(widths[i] + tails[i], card, grow)!;
       final height = lerpDouble(line, 36, grow)!;
       final at = Offset(lerpDouble(from.dx, x + card / 2, part)!,
-          lerpDouble(from.dy + i * line, to.dy, grow)!);
+          lerpDouble(from.dy + i * line, math.max(to.dy, floor), grow)!);
       x += card + gap * fit;
-      final bad = i > 0;
-      final fill = cs.surfaceContainerHigh;
-      final ink = bad ? cs.error : cs.onSurface;
+      final surfaces = Surfaces.of(context);
+      final fill = surfaces.buttonFill(cs.surfaceContainerHigh);
+      final ink = fact.bad ? cs.error : cs.onSurface;
+      final words =
+          style.copyWith(color: Color.lerp(cs.onSurfaceVariant, ink, t));
       children.add(Positioned(
         left: at.dx - width / 2,
         top: at.dy - height / 2,
         width: width,
         height: height,
         child: Material(
-          color: fill.withValues(alpha: fill.a * grow),
-          borderRadius: BorderRadius.circular(
-              math.min(height / 2, Surfaces.of(context).outer)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: i < onTap.length ? onTap[i] : null,
-            child: Center(
-              child: FittedBox(
-                child: Text(fact,
-                    style: style.copyWith(
-                        color: Color.lerp(cs.onSurfaceVariant, ink, t))),
+            color: fill.withValues(alpha: fill.a * grow),
+            borderRadius:
+                BorderRadius.circular(math.min(height / 2, surfaces.outer)),
+            clipBehavior: Clip.antiAlias,
+            child: Glass(
+              on: surfaces.liquid && grow > 0,
+              raised: true,
+              words: true,
+              strength: grow.clamp(0.0, 1.0),
+              radius:
+                  BorderRadius.circular(math.min(height / 2, surfaces.outer)),
+              child: InkWell(
+                onTap: i < onTap.length ? onTap[i] : null,
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pad * fit * grow),
+                    child: FittedBox(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(fact.text, style: words),
+                          if (fact.tail.isNotEmpty && grow < 1)
+                            ClipRect(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                widthFactor: 1 - grow,
+                                child: Text(fact.tail,
+                                    softWrap: false, style: words),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-        ),
+            )),
       ));
     }
     return Positioned.fill(
@@ -780,13 +849,15 @@ class _Zoom extends StatelessWidget {
       final at = scrub;
       // Towards what was tapped, or else the latest hours.
       final focus = at != null
-          ? ((at - clockSlot(now) - 1) % clockSlotCount + 0.5) / clockSlotCount
+          ? slotAge(at, now)
           : view.focus >= 1 - 0.5 / view.zoom - 0.001 || view.zoom == 1
               ? 1.0
               : view.focus;
       onView(_within(zoom, focus));
     }
 
+    final s = Surfaces.of(context);
+    final fill = s.buttonFill(cs.surfaceContainerHigh);
     Widget button(IconData icon, String tip, bool left, VoidCallback? tap) =>
         IconButton(
           tooltip: tip,
@@ -796,17 +867,16 @@ class _Zoom extends StatelessWidget {
             minimumSize: const Size(44, 36),
             maximumSize: const Size(44, 36),
             padding: EdgeInsets.zero,
-            backgroundColor: cs.surfaceContainerHigh,
-            disabledBackgroundColor:
-                cs.surfaceContainerHigh.withValues(alpha: 0.5),
+            backgroundColor: fill,
+            disabledBackgroundColor: fill.withValues(alpha: fill.a * 0.5),
             foregroundColor: cs.onSurface,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.horizontal(
-                left: Radius.circular(left ? 18 : 6),
-                right: Radius.circular(left ? 6 : 18),
+                left: Radius.circular(left || s.liquid ? 18 : 6),
+                right: Radius.circular(left && !s.liquid ? 6 : 18),
               ),
             ),
-          ),
+          ).copyWith(backgroundBuilder: s.buttonSheen),
         );
     return Row(mainAxisSize: MainAxisSize.min, children: [
       button(Icons.remove, l10n.zoomOut, true,
@@ -816,6 +886,28 @@ class _Zoom extends StatelessWidget {
           view.zoom >= 8 ? null : () => go(view.zoom * 2)),
     ]);
   }
+}
+
+/// As short as it goes: "3s", "26m", "1h 5m".
+String durationText(AppLocalizations l10n, Duration d) {
+  if (d.inDays > 0) {
+    return l10n.durationDaysHoursMinutes('${d.inDays}',
+        '${d.inHours.remainder(24)}', '${d.inMinutes.remainder(60)}');
+  }
+  if (d.inHours > 0) {
+    return l10n.durationHoursMinutes(
+        '${d.inHours}', '${d.inMinutes.remainder(60)}');
+  }
+  if (d.inMinutes > 0) return l10n.durationMinutes('${d.inMinutes}');
+  return l10n.durationSeconds(d.inSeconds);
+}
+
+/// Since when [packageName] has had something down, if it still has.
+DateTime? downSince(List<Outage> outages, String packageName) {
+  for (final o in outages) {
+    if (o.open && o.packageName == packageName) return o.from;
+  }
+  return null;
 }
 
 String gapReason(AppLocalizations l10n, String reason) => switch (reason) {

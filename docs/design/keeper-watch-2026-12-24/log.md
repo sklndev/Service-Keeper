@@ -323,3 +323,74 @@ Fixed: a revoked app is red in the list too, with a Fix button. Stopped cards ha
 - **Selected mode on a coloured card** is a deep or pale shade of the app's colour (`AppGroupCard.accentOn`). It was plain black or white.
 - **New access** (`NewAccess.kt`): asks whether to watch an app once it is *given* accessibility or notification access, not at install. Watched access is put back when missing, so a yes at install would grant it for the user. Asked once per app and kind, again after a reinstall. Setting: Ask about new access.
 - Fixed: access switched off here was watched again the next time the list loaded. Only the very first start adopts what it finds.
+
+# Pass 4, 2026-12-25 night: how long, and why
+
+On top of 4faaf67. Scope: what the pass 3 critic said it would take to win.
+
+- [x] Explore: downtime on the dial, the week, the widget, adding an app (`directions4.jpg`)
+- [ ] System: outage colour and arc, widget tokens
+- [ ] Assets: none expected, all drawn in code
+- [ ] Polish
+- [ ] Verify
+- [ ] Critique, one round
+- [ ] Final pass
+
+## Picked
+
+- **Downtime: an arc of true length inside the ring** (d1). A wedge smears over the ticks, red ticks read as failed restarts. Outside the ring is what Service Keeper did, inside it is time without protection. Under a minute is not drawn.
+- **The week: a spiral** (w2), one turn per day, today outermost. An app that is stopped every night becomes a spoke. It is a watch's mainspring, which suits the wound launch. Lines (w1) need reading, a summed dial (w3) loses the days.
+- **Widget: the round face when small, the line when wide** (g1, g3). The cookie shape crowds the dial.
+- **Adding: a grid of icons under the dial** (a2). Tap one and it flies onto the dial, which is what being watched looks like at launch and in onboarding. Services stay behind a sheet, for those who care. A list (a1) is what everyone has, one question at a time (a3) is slow with 200 apps.
+
+Build order: downtime model, dial and cards, History week and pattern, adding, widget. The harness lives in the scratchpad and is copied to `test/_design` while working.
+
+Progress: downtime model (`outage.dart`), arcs, "since", cards and readout done. History has Day and Week (`history_dial.dart`, `week_spiral.dart`), the ring winds up over 900 ms (anticipation, staging: the spoke lights last), `stop_pattern.dart` finds the hour an app is stopped most days. Next: adding apps, then the widget, then critic.
+
+Progress: adding apps (`service_picker_screen.dart`, `app_choice.dart`, `services_sheet.dart`, `suggested_apps.dart`) and the widget (`KeeperWidget.kt`, `WatchFace.kt`, `WatchDay.kt`) are built. The widget was drawn with its real code on the phone through `app_process`, not installed: `scratchpad/widget.sh`. `/data/local/tmp/skw` on the phone is mine, remove at the end. Next: styles, all tests, critic, final pass.
+
+Built and checked: all of the above.
+
+## Critic, pass 4
+
+Fresh critic: Innovation 8, Interaction 7.5, Visuals 7.5, average 7.7 (6.7 in pass 3, another critic). Not rescored after the fixes.
+
+Fixed: the weekly finding is a card on Services with a link to battery settings. Ticks sit on their quarter hour. The unroll keeps its verdict readable and its words under the line. The week has day initials and a hand, its text arrives with the spoke, its hours appear once, failures never fade. The numbers follow an open card's app. One Restart button when one app is stopped. The adding ripple starts where the icon lands. Smaller dial when adding. Widget: 00 and 12, larger app name. The first tip explains the dial's marks.
+
+Fixed on the way: `AnimatedSize` fails with animations off, so `SmoothSize` replaces it. The picker's snack bar outlived its screen.
+
+## Glass, borders and tilt (Shaun, 22:39)
+
+- From four reference videos and a picture: clear body, 1 px rim lit where the light enters and again where it leaves, shade just inside, a pool of light opposite, colour only at the rim. `liquid_glass.frag` for what floats, `GlassRim` for cards and buttons.
+- One light, `GlassLight`, fixed in the room: `TiltSensor.kt` sends gravity, so it moves round the glass as the phone turns. Off with reduced motion or in Settings. The sensor runs only while glass is on screen.
+- New settings: card opacity, card border, border colour (default or the app's), border opacity, shine follows tilt.
+
+## Open
+
+- No measure of "kept alive" as a share of the day. Shizuku outages don't say since when.
+- No per-card strip of the day.
+- Not run on a phone: the widget on a launcher, tilt, glass while scrolling (every glass card repaints as the light moves), TalkBack.
+
+## Glass everywhere (Shaun, 22:58 to 23:06)
+
+- A stack of cards is lit as one piece: one bright outline, faint lines between cards, one pool of light.
+- Card and button edges use the floating bar's rule instead of a corner to corner fade, and the grey card line is gone under glass.
+- Buttons = Liquid now reaches every style: mode and action buttons, switches, sliders, chips, pills, menus, dialogs, sheets, tips, snack bars.
+- The multi-select bar is made like the navigation bar.
+
+## Compact card buttons and performance warnings (Shaun, 23:27)
+
+- Appearance, "Compact card buttons": mode as a menu, Restart all, and a More menu (History, Choose services, App settings, Report issue, Remove app) in one row at the top of an open card. On all three tabs.
+- Warnings where the choice is made: glass cards, moving background, tilt and progressive blur say what they cost. Glass with tilt and a moving background together changes the notes and says so once as it turns on. Intervals under 15 minutes already warned.
+
+## Settings grouped (Shaun, 23:35)
+
+- Watching: Monitoring (notifications, ask about new access, interval checking), App relaunch.
+- Look and feel: Style and colour, Cards, Glass and effects, Navigation bar, Interaction.
+- App: Backup restore, Updates, General (widget, history length, dismissed banners). Language stays on top.
+- "More" on the compact row is a plain dropdown.
+
+## Help and what's new (Shaun, 23:38)
+
+- Menu, Help: a key to the dial's marks, then topics that open. Says only what the code does.
+- After an update, a sheet with six highlights, once. New installs never see it. An install with watched apps now skips the welcome, which 1.1.5 users would otherwise have been shown.

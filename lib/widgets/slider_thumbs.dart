@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'glass_rim.dart';
 
 /// The wide white capsule of an iOS 26 slider.
 class CapsuleThumb extends SliderComponentShape {
-  const CapsuleThumb();
+  const CapsuleThumb({this.glass = false, this.dark = false});
+
+  final bool glass, dark;
 
   static const _size = Size(38, 24);
 
@@ -38,7 +41,9 @@ class CapsuleThumb extends SliderComponentShape {
           shape,
           Paint()
             ..color = Colors.white.withValues(
-                alpha: (0.6 + 0.4 * enableAnimation.value) - 0.25 * press));
+                alpha: (0.6 + 0.4 * enableAnimation.value) -
+                    (glass ? 0.12 + 0.6 * press : 0.25 * press)));
+    if (glass) paintGlass(context.canvas, shape, dark: dark, raised: true);
   }
 }
 

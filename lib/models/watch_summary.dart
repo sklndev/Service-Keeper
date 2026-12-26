@@ -23,6 +23,22 @@ const clockSlotCount = 96;
 
 int clockSlot(DateTime time) => time.hour * 4 + time.minute ~/ 15;
 
+/// How far round from now a quarter hour of the day sits, from 0 to 1. The
+/// dial puts its tick there.
+double slotAge(int slot, DateTime now) =>
+    ((slot - clockSlot(now) - 1) % clockSlotCount) / clockSlotCount;
+
+/// A time of day given as minutes from midnight.
+String clockTimeOfMinute(int minutes) =>
+    clockTime(DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60));
+
+/// Days on the calendar between two times. Counted in UTC, so that a clock
+/// change does not shift them.
+int calendarDaysBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day)
+        .difference(DateTime.utc(from.year, from.month, from.day))
+        .inDays;
+
 /// As the dial tells it, whatever the phone's own setting.
 String clockTime(DateTime time) => '${'${time.hour}'.padLeft(2, '0')}:'
     '${'${time.minute}'.padLeft(2, '0')}';

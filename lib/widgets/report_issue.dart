@@ -4,6 +4,7 @@ import '../l10n/l10n.dart';
 import '../services/database_service.dart';
 import '../services/diagnostics_service.dart';
 import '../services/shizuku_service.dart';
+import 'keeper_dialog.dart';
 
 /// Gathers a report behind a loading dialog, then opens it as a GitHub issue.
 Future<void> reportIssue(
@@ -13,7 +14,7 @@ Future<void> reportIssue(
   required Future<String> Function(DiagnosticsService diag) body,
 }) async {
   var loadingOpen = true;
-  showDialog(
+  showKeeperDialog(
     context: context,
     barrierDismissible: false,
     builder: (_) => AlertDialog(

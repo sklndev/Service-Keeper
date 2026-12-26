@@ -142,14 +142,33 @@ class DatabaseService {
 
   /// Restarts since [since], including ones the native side has queued but the
   /// app hasn't imported yet. Reading leaves the queue alone.
-  Future<List<AuditEvent>> restartsSince(DateTime since) async {
+  /// Everything since [from] about services stopping and coming back, of every
+  /// app or of one.
+  Future<List<AuditEvent>> watchEventsSince(DateTime from,
+      {String? packageName, String? serviceClass}) async {
     final d = await db;
-    final from = since.toIso8601String();
-    const types = ['RESTART_SUCCESS', 'RESTART_FAILED'];
+    final since = from.toIso8601String();
+    const types = [
+      'RESTART_SUCCESS',
+      'RESTART_FAILED',
+      'DETECTED_STOPPED',
+      'DISABLED',
+      'REMOVED'
+    ];
     final rows = await d.query(
       'audit_log',
-      where: 'timestamp >= ? AND event_type IN (?, ?)',
-      whereArgs: [from, ...types],
+      where: [
+        'timestamp >= ?',
+        'event_type IN (${types.map((_) => '?').join(', ')})',
+        if (packageName != null) 'package_name = ?',
+        if (serviceClass != null) 'service_class = ?',
+      ].join(' AND '),
+      whereArgs: [
+        since,
+        ...types,
+        if (packageName != null) packageName,
+        if (serviceClass != null) serviceClass,
+      ],
     );
     final queued =
         await readPendingEvents(await SharedPreferences.getInstance());
@@ -157,7 +176,9 @@ class DatabaseService {
       ...rows,
       ...queued.where((row) =>
           types.contains(row['event_type']) &&
-          (row['timestamp'] as String).compareTo(from) >= 0),
+          (packageName == null || row['package_name'] == packageName) &&
+          (serviceClass == null || row['service_class'] == serviceClass) &&
+          (row['timestamp'] as String).compareTo(since) >= 0),
     ].map(AuditEvent.fromMap).toList();
   }
 

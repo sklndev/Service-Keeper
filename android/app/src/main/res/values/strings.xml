@@ -14,7 +14,7 @@
     <string name="notification_listeners_reenabled">%1$d notification listeners re-enabled.</string>
     <string name="notification_apps_reenabled">Notification access re-enabled for: %1$s.</string>
     <string name="no_services_configured">No services configured</string>
-    <string name="shizuku_offline">Shizuku Offline</string>
+    <string name="shizuku_offline">Shizuku offline</string>
     <string name="shizuku_stopped">Shizuku stopped running. Service monitoring has paused.</string>
     <plurals name="monitoring_service_count">
         <item quantity="one">Monitoring %d service</item>
@@ -51,4 +51,23 @@
     <string name="new_access_text">Turn it back on if Android switches it off?</string>
     <string name="new_access_watch">Watch it</string>
     <string name="new_access_ignore">No thanks</string>
+    <string name="widget_description">Is everything running, and what was restarted today</string>
+    <string name="widget_all_running">All running</string>
+    <string name="widget_stopped">%1$d stopped</string>
+    <string name="widget_not_watching">Not watching</string>
+    <string name="widget_empty">Nothing yet</string>
+    <string name="widget_no_restarts">No restarts</string>
+    <string name="widget_down">down %1$s</string>
+    <string name="widget_restart">Restart</string>
+    <string name="widget_restarting">Restarting…</string>
+    <string name="duration_minutes">%1$dm</string>
+    <string name="duration_hours_minutes">%1$dh %2$dm</string>
+    <plurals name="widget_restarts">
+        <item quantity="one">%d restart</item>
+        <item quantity="other">%d restarts</item>
+    </plurals>
+    <plurals name="widget_apps">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
 </resources>

@@ -10,10 +10,14 @@ class RunCard extends StatelessWidget {
     super.key,
     required this.first,
     required this.last,
+    this.part,
     required this.child,
   });
 
   final bool first, last;
+
+  /// Which of how many, in a list that builds its cards as it scrolls.
+  final (int, int)? part;
   final Widget child;
 
   @override
@@ -41,18 +45,20 @@ class RunCard extends StatelessWidget {
       color: s.cardFill(cs),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-          side: s.edge(cs) ?? BorderSide.none,
-          borderRadius: radius),
+          side: s.edge(cs) ?? BorderSide.none, borderRadius: radius),
       child: s.cards == Finish.solid
           ? body
-          : DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: GlassRim(
-                  radius: radius,
-                  finish: s.cards,
-                  dark: cs.brightness == Brightness.dark),
-              child: body,
-            ),
+          : Builder(
+              builder: (context) => DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: GlassRim(
+                        box: context,
+                        part: part,
+                        radius: radius,
+                        finish: s.cards,
+                        dark: cs.brightness == Brightness.dark),
+                    child: body,
+                  )),
     );
   }
 }

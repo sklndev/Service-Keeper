@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../look.dart';
 import 'surfaces.dart';
+import 'smooth_size.dart';
 
 /// Heads a run of cards, with how many there are. Tap to fold the run away.
 class SectionLabel extends StatelessWidget {
@@ -105,12 +106,7 @@ List<Widget> foldingSection(
         ),
       SliverToBoxAdapter(
         key: ValueKey(id),
-        child: AnimatedSize(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 260),
-          curve: settleCurve,
-          alignment: Alignment.topCenter,
+        child: SmoothSize(
           child: labelled && folded
               ? const SizedBox(width: double.infinity)
               : Padding(

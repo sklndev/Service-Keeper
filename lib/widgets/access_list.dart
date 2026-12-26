@@ -14,6 +14,7 @@ import 'panes.dart';
 import 'section_label.dart';
 import 'swipe_style.dart';
 import 'surfaces.dart';
+import 'glass_rim.dart';
 
 /// An app with parts that need a permission Android can take back.
 class AccessApp {
@@ -266,7 +267,8 @@ class _AccessListState extends State<AccessList> {
     final cs = Theme.of(context).colorScheme;
     bool open(int i) =>
         i >= 0 && i < apps.length && _open.contains(apps[i].packageName);
-    return M3EDismissibleCardColumn(
+    return GlassStack(
+        child: M3EDismissibleCardColumn(
       arrival: 0,
       itemCount: apps.length,
       itemBuilder: (context, i) => _card(context, apps[i],
@@ -276,7 +278,7 @@ class _AccessListState extends State<AccessList> {
       isOpen: open,
       style: swipeStyle(
         context,
-        color: Surfaces.of(context).cardFill(cs),
+        color: Surfaces.of(context).runFill(cs),
         right: (Icons.settings_outlined, l10n.swipeManage),
         left: watched ? (Icons.visibility_off_outlined, l10n.swipeStop) : null,
         leftFill: cs.tertiaryContainer,
@@ -291,7 +293,7 @@ class _AccessListState extends State<AccessList> {
         }
         return false;
       },
-    );
+    ));
   }
 
   Widget _card(BuildContext context, AccessApp app,

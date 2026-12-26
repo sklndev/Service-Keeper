@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_keeper/models/audit_event.dart';
+import 'package:service_keeper/models/watch_summary.dart';
 import 'package:service_keeper/screens/service_audit_screen.dart';
 
 void main() {

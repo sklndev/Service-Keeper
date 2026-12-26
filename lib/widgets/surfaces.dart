@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../look.dart';
+import 'glass_rim.dart';
 
 /// The nine-bump "cookie" of FilePipe, Remember and ObtainX.
 const cookieShape = StarBorder(
@@ -20,7 +23,12 @@ class Surfaces extends ThemeExtension<Surfaces> {
     this.buttons = Finish.solid,
     this.muted = false,
     this.fade = false,
+    this.opacity = 1,
+    this.border = true,
+    this.appBorder = false,
+    this.borderOpacity = 0.07,
     this.stripe = true,
+    this.compact = false,
     this.native = false,
   });
 
@@ -30,7 +38,12 @@ class Surfaces extends ThemeExtension<Surfaces> {
         buttons = look.buttons,
         muted = look.mutedCards,
         fade = look.fadeCards,
+        opacity = look.cardOpacity,
+        border = look.cardBorder,
+        appBorder = look.appBorder,
+        borderOpacity = look.borderOpacity,
         stripe = look.statusStripe,
+        compact = look.compactCards,
         native = look.usesStyleColour;
 
   static Surfaces of(BuildContext context) => ofTheme(Theme.of(context));
@@ -47,8 +60,18 @@ class Surfaces extends ThemeExtension<Surfaces> {
   /// Open coloured cards fade towards the bottom.
   final bool fade;
 
+  /// Of a card's background, 1 being all there.
+  final double opacity;
+
+  /// The line round a card, whether it takes its app's colour, and how strong.
+  final bool border, appBorder;
+  final double borderOpacity;
+
   /// Cards carry their state as a line down the left.
   final bool stripe;
+
+  /// One row of buttons at the top of an open card.
+  final bool compact;
 
   /// The accent is the system's own.
   final bool native;
@@ -87,9 +110,28 @@ class Surfaces extends ThemeExtension<Surfaces> {
   /// A share of the ink over the card itself, so it is equally faint in every
   /// palette. The scheme's own outline is much darker in some than in others.
   /// Null where cards touch and have a [divider] instead.
-  BorderSide? edge(ColorScheme cs) => platform
+  BorderSide? edge(ColorScheme cs, [Color? app]) => platform || !border
       ? null
-      : BorderSide(color: cs.onSurface.withValues(alpha: 0.07), width: 0.8);
+      : BorderSide(
+          // An app's colour on a card of that colour needs some ink to show.
+          color:
+              (app == null ? cs.onSurface : Color.lerp(app, cs.onSurface, 0.3)!)
+                  .withValues(alpha: _edgeStrength(app)),
+          width: app == null ? 0.8 : 1.4);
+
+  double _edgeStrength(Color? app) {
+    // The strength is meant for the apps' colours. In grey it is harsh.
+    final strength = appBorder && app == null ? 0.07 : borderOpacity;
+    // Glass has a lit edge, which the usual faint line would only muddy.
+    return app == null && cards == Finish.liquid
+        ? math.max(0, strength - 0.07)
+        : strength;
+  }
+
+  /// Behind a run of cards that paint themselves. Two see-through layers would
+  /// add up.
+  Color runFill(ColorScheme cs) =>
+      opacity < 1 && cards == Finish.solid ? Colors.transparent : cardFill(cs);
 
   /// Extra room round an open card.
   double get openGap => switch (style) {
@@ -98,18 +140,25 @@ class Surfaces extends ThemeExtension<Surfaces> {
         _ => 5,
       };
 
+  /// Buttons, switches, chips and whatever floats are liquid glass. It has the
+  /// same shape in every style.
+  bool get liquid => buttons == Finish.liquid;
+
   /// Corners of buttons, menus and dialogs.
   double get button => switch (style) {
+        _ when liquid => 28,
         AppStyle.oreo || AppStyle.kitkat => 2,
         _ => 28,
       };
   double get menu => switch (style) {
+        _ when liquid => 26,
         AppStyle.oreo || AppStyle.kitkat => 2,
         AppStyle.material => 8,
         AppStyle.ios => 26,
         _ => 22,
       };
   double get dialog => switch (style) {
+        _ when liquid => 34,
         AppStyle.oreo || AppStyle.kitkat => 2,
         AppStyle.ios => 34,
         _ => 28,
@@ -118,7 +167,7 @@ class Surfaces extends ThemeExtension<Surfaces> {
   /// Where connected buttons meet.
   double get joint => switch (style) {
         // The light on glass follows a pill.
-        _ when buttons == Finish.liquid => 22,
+        _ when liquid => 22,
         AppStyle.frosted => 12,
         _ => 8,
       };
@@ -162,27 +211,30 @@ class Surfaces extends ThemeExtension<Surfaces> {
   /// one that blurs it, without the cost of a blur for every card.
   Color cardFill(ColorScheme cs, [Color? app]) {
     final dark = cs.brightness == Brightness.dark;
-    return switch (cards) {
+    final fill = switch (cards) {
       // Their lists have no cards, only rows on the page.
       Finish.solid when style.isOld => app ?? Colors.transparent,
       Finish.solid => app ?? cs.surfaceContainerHigh,
       Finish.frosted => app?.withValues(alpha: 0.62) ??
           (dark ? Colors.white : cs.surfaceContainerHigh)
               .withValues(alpha: dark ? 0.12 : 0.62),
-      Finish.liquid => app?.withValues(alpha: 0.46) ??
+      Finish.liquid => app?.withValues(alpha: 0.4) ??
           (dark ? Colors.white : cs.surfaceContainerHigh)
-              .withValues(alpha: dark ? 0.07 : 0.36),
+              .withValues(alpha: dark ? 0.05 : 0.24),
     };
+    return opacity == 1 ? fill : fill.withValues(alpha: fill.a * opacity);
   }
 
   /// Lets the card show through a button on it.
   Color buttonFill(Color color) => switch (buttons) {
         Finish.solid => color,
-        // Glass on iOS is for what floats, not for buttons in a list.
-        _ when style == AppStyle.ios => color,
         Finish.frosted => color.withValues(alpha: color.a * 0.7),
-        Finish.liquid => color.withValues(alpha: color.a * 0.5),
+        Finish.liquid => color.withValues(alpha: color.a * 0.32),
       };
+
+  /// The chosen one among glass buttons. Its words need most of the colour.
+  Color chosenFill(Color color) =>
+      liquid ? color.withValues(alpha: color.a * 0.86) : color;
 
   /// For the tonal icon buttons in headers. Null leaves them as they are.
   ButtonStyle? iconButton(ColorScheme cs) {
@@ -208,31 +260,22 @@ class Surfaces extends ThemeExtension<Surfaces> {
   }
 
   WidgetStateProperty<BorderSide?> glassSide(Brightness brightness) =>
-      WidgetStatePropertyAll(BorderSide(
-          color: Colors.white
-              .withValues(alpha: brightness == Brightness.dark ? 0.2 : 0.6),
-          width: 0.8));
+      // Liquid glass draws its own rim, where the light falls.
+      WidgetStatePropertyAll(buttons == Finish.liquid
+          ? BorderSide.none
+          : BorderSide(
+              color: Colors.white
+                  .withValues(alpha: brightness == Brightness.dark ? 0.2 : 0.6),
+              width: 0.8));
 
-  /// Light falling on the top of a button.
+  /// The light on a button of liquid glass.
   ButtonLayerBuilder? get buttonSheen => buttons != Finish.liquid
       ? null
-      : (context, states, child) => DecoratedBox(
-            decoration: BoxDecoration(
-              // Buttons don't clip this to their shape.
-              borderRadius: BorderRadius.circular(28),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.45, 1],
-                colors: [
-                  Colors.white.withValues(
-                      alpha: states.contains(WidgetState.disabled) ? 0.1 : 0.3),
-                  Colors.white.withValues(alpha: 0.02),
-                  Colors.white.withValues(alpha: 0.1),
-                ],
-              ),
-            ),
-            child: child,
+      : (context, states, child) => Glass(
+            raised: true,
+            words: true,
+            strength: states.contains(WidgetState.disabled) ? 0.4 : 1,
+            child: child ?? const SizedBox.shrink(),
           );
 
   @override
@@ -249,10 +292,15 @@ class Surfaces extends ThemeExtension<Surfaces> {
       buttons == other.buttons &&
       muted == other.muted &&
       fade == other.fade &&
+      opacity == other.opacity &&
+      border == other.border &&
+      appBorder == other.appBorder &&
+      borderOpacity == other.borderOpacity &&
       stripe == other.stripe &&
+      compact == other.compact &&
       native == other.native;
 
   @override
-  int get hashCode =>
-      Object.hash(style, cards, buttons, muted, fade, stripe, native);
+  int get hashCode => Object.hash(style, cards, buttons, muted, fade, stripe,
+      native, opacity, border, appBorder, borderOpacity, compact);
 }

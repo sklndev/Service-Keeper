@@ -8,6 +8,9 @@ precision highp float;
 
 #include <flutter/runtime_effect.glsl>
 
+// No y flip for OpenGL ES, whatever ImageFilter.shader's docs say: the engine
+// hands the backdrop over upright, and flipping mirrors the screen.
+
 uniform vec2 uSize;
 uniform vec2 uDirection;
 uniform float uBottom;
@@ -19,9 +22,6 @@ out vec4 fragColor;
 
 vec4 behind(vec2 at) {
   vec2 uv = clamp(at, vec2(0.5), uSize - vec2(0.5)) / uSize;
-#ifdef IMPELLER_TARGET_OPENGLES
-  uv.y = 1.0 - uv.y;
-#endif
   return texture(uBackdrop, uv);
 }
 

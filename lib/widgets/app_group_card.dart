@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../theme.dart';
 import 'action_sheet.dart';
+import 'choice_menu.dart';
 import 'arrive.dart';
 import 'connected_choice.dart';
 import 'restart_border.dart';
 import '../look.dart';
 import 'surfaces.dart';
+import 'smooth_size.dart';
 
 /// One app as a card that opens to show its parts. It has no margin or corners
 /// of its own: a parent shapes a run of them.
@@ -348,36 +350,44 @@ class AppGroupCard extends StatelessWidget {
     final corners = BorderRadius.vertical(
         top: Radius.circular(first ? surfaces.outer : surfaces.inner),
         bottom: Radius.circular(last ? surfaces.outer : surfaces.inner));
+    final edge = surfaces.appBorder ? surfaces.edge(cs, appColor) : null;
     return RestartBorder(
       progress: progress,
       corners: corners,
       child: DecoratedBox(
         position: DecorationPosition.foreground,
-        // The whole card, open or not, because the state is the app's.
         decoration: BoxDecoration(
-          border: stripe == null
-              ? null
-              : BorderDirectional(start: BorderSide(color: stripe, width: 5)),
+          borderRadius: corners,
+          border: edge == null ? null : Border.fromBorderSide(edge),
         ),
-        child: line == null
-            ? content
-            : Stack(children: [
-                content,
-                PositionedDirectional(
-                  // Lines up with the words, after the icon.
-                  start: surfaces.style == AppStyle.ios ? 70 : 0,
-                  end: 0,
-                  bottom: 0,
-                  height: 1,
-                  child: ColoredBox(color: line),
-                ),
-              ]),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          // The whole card, open or not, because the state is the app's.
+          decoration: BoxDecoration(
+            border: stripe == null
+                ? null
+                : BorderDirectional(start: BorderSide(color: stripe, width: 5)),
+          ),
+          child: line == null
+              ? content
+              : Stack(children: [
+                  content,
+                  PositionedDirectional(
+                    // Lines up with the words, after the icon.
+                    start: surfaces.style == AppStyle.ios ? 70 : 0,
+                    end: 0,
+                    bottom: 0,
+                    height: 1,
+                    child: ColoredBox(color: line),
+                  ),
+                ]),
+        ),
       ),
     );
   }
 
-  /// The first two actions by name, the rest behind "More".
-  Widget _footer(BuildContext context) {
+  /// What the buttons at an open card's foot, or head, are painted with.
+  (Color, Color) _actionColours(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     // On a coloured card, whatever reads on that colour.
@@ -386,8 +396,15 @@ class AppGroupCard extends StatelessWidget {
         : _fades(Surfaces.of(context))
             ? _inkOn(Color.alphaBlend(_bottom(theme), cs.surfaceContainerHigh))
             : _onApp(theme);
-    final fill =
-        appColor == null ? cs.secondaryContainer : ink.withValues(alpha: 0.14);
+    return (
+      appColor == null ? cs.secondaryContainer : ink.withValues(alpha: 0.14),
+      ink,
+    );
+  }
+
+  /// The first two actions by name, the rest behind "More".
+  Widget _footer(BuildContext context) {
+    final (fill, ink) = _actionColours(context);
     final shown = actions.take(2).toList();
     Future<void> more() async {
       final choice = await showActionSheet(
@@ -405,9 +422,68 @@ class AppGroupCard extends StatelessWidget {
         ink: ink,
         actions: [
           for (final a in shown)
-            (a.icon, a.label, () => onAction?.call(a.value)),
+            ConnectedAction(a.icon, a.label, (_) => onAction?.call(a.value)),
           if (actions.length > 2)
-            (Icons.more_horiz, context.l10n.cardMore, () => more()),
+            ConnectedAction(
+                Icons.more_horiz, context.l10n.cardMore, (_) => more()),
+        ],
+      ),
+    );
+  }
+
+  /// One row at the top instead: the mode as a menu, the first action, and the
+  /// rest behind "More".
+  Widget _compactRow(BuildContext context) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    final (fill, ink) = _actionColours(context);
+    final accent = appColor == null
+        ? null
+        : accentOn(appColor!, _onApp(Theme.of(context)));
+    final modes = [
+      (Icons.block_outlined, l10n.off),
+      (Icons.visibility, l10n.monitor),
+      (Icons.campaign_outlined, l10n.notify),
+    ];
+    final state = onGroupStateChanged == null ? null : groupState;
+
+    Future<void> pickMode(BuildContext button) async {
+      final picked = await showChoiceMenu<int>(button, value: state, options: [
+        for (var i = 0; i < modes.length; i++) MenuOption(i, modes[i].$2),
+      ]);
+      if (picked == null || picked == state) return;
+      Haptics.tick();
+      onGroupStateChanged!(picked);
+    }
+
+    Future<void> more(BuildContext button) async {
+      final picked = await showChoiceMenu<String>(button, options: [
+        for (final a in actions.skip(1))
+          MenuOption(a.value, a.label,
+              icon: a.icon, danger: a.danger, gap: a.danger),
+      ]);
+      if (picked != null) onAction?.call(picked);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 0),
+      child: ConnectedActions(
+        fill: fill,
+        ink: ink,
+        actions: [
+          if (state != null)
+            ConnectedAction(modes[state].$1, modes[state].$2, pickMode,
+                arrow: true,
+                dim: dimToggle,
+                // Watching is a state worth seeing at a glance.
+                fill: state == 0
+                    ? null
+                    : Surfaces.of(context).chosenFill(accent?.$1 ?? cs.primary),
+                ink: state == 0 ? null : accent?.$2 ?? cs.onPrimary),
+          if (actions.firstOrNull case final a?)
+            ConnectedAction(a.icon, a.label, (_) => onAction?.call(a.value)),
+          if (actions.length > 1)
+            ConnectedAction(Icons.more_horiz, l10n.cardMore, more, arrow: true),
         ],
       ),
     );
@@ -420,12 +496,9 @@ class AppGroupCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
-        AnimatedSize(
-          duration: still ? Duration.zero : const Duration(milliseconds: 280),
-          reverseDuration:
-              still ? Duration.zero : const Duration(milliseconds: 220),
-          curve: settleCurve,
-          alignment: Alignment.topCenter,
+        SmoothSize(
+          duration: const Duration(milliseconds: 280),
+          reverseDuration: const Duration(milliseconds: 220),
           child: !expanded
               ? const SizedBox(width: double.infinity)
               : ColoredBox(
@@ -433,9 +506,15 @@ class AppGroupCard extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (mode != null) mode,
-                      ...children,
-                      if (actions.isNotEmpty) _footer(context),
+                      if (Surfaces.of(context).compact) ...[
+                        _compactRow(context),
+                        ...children,
+                        const SizedBox(height: 8),
+                      ] else ...[
+                        if (mode != null) mode,
+                        ...children,
+                        if (actions.isNotEmpty) _footer(context),
+                      ],
                     ],
                   ),
                 ),

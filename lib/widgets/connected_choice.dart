@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../look.dart';
 import 'surfaces.dart';
+import 'glass_rim.dart';
 
 /// One of a few options, as the chosen style shows them: Material 3 Expressive
 /// connected buttons, or what that system had in their place.
@@ -25,7 +26,9 @@ class ConnectedChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Surfaces.of(context);
-    return s.platform || s.style == AppStyle.material
+    // In liquid glass they are separate pills, except iOS's sliding one.
+    return s.style == AppStyle.ios ||
+            !s.liquid && (s.platform || s.style == AppStyle.material)
         ? _segments(context, s)
         : _connected(context, s);
   }
@@ -137,54 +140,65 @@ class ConnectedChoice extends StatelessWidget {
       ],
     );
 
-    return Material(
-      color: track,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: outlined
-              ? BorderSide(color: onColor ?? cs.outline)
-              : BorderSide.none),
-      child: SizedBox(
-        height: ios ? 36 : 44,
-        child: !ios
-            ? parts
-            : Stack(children: [
-                AnimatedAlign(
-                  duration: Duration(
-                      milliseconds:
-                          MediaQuery.disableAnimationsOf(context) ? 0 : 260),
-                  curve: settleCurve,
-                  alignment: AlignmentDirectional(
-                      options.length < 2
-                          ? 0
-                          : value / (options.length - 1) * 2 - 1,
-                      0),
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / options.length,
-                    heightFactor: 1,
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: chosen,
-                          shape: const StadiumBorder(),
-                          shadows: const [
-                            BoxShadow(
-                                color: Color(0x24000000),
-                                blurRadius: 6,
-                                offset: Offset(0, 2))
-                          ],
+    return Glass(
+        on: s.liquid,
+        child: Material(
+          color: track,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: outlined
+                  ? BorderSide(color: onColor ?? cs.outline)
+                  : BorderSide.none),
+          child: SizedBox(
+            height: ios ? 36 : 44,
+            child: !ios
+                ? parts
+                : Stack(children: [
+                    AnimatedAlign(
+                      duration: Duration(
+                          milliseconds: MediaQuery.disableAnimationsOf(context)
+                              ? 0
+                              : 260),
+                      curve: settleCurve,
+                      alignment: AlignmentDirectional(
+                          options.length < 2
+                              ? 0
+                              : value / (options.length - 1) * 2 - 1,
+                          0),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / options.length,
+                        heightFactor: 1,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Glass(
+                            on: s.liquid,
+                            raised: true,
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: s.liquid
+                                    ? chosen.withValues(alpha: 0.6)
+                                    : chosen,
+                                shape: const StadiumBorder(),
+                                shadows: s.liquid
+                                    ? null
+                                    : const [
+                                        BoxShadow(
+                                            color: Color(0x24000000),
+                                            blurRadius: 6,
+                                            offset: Offset(0, 2))
+                                      ],
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
                         ),
-                        child: const SizedBox.expand(),
                       ),
                     ),
-                  ),
-                ),
-                parts,
-              ]),
-      ),
-    );
+                    parts,
+                  ]),
+          ),
+        ));
   }
 
   /// The chosen one is a pill and the others stay squared off where they meet.
@@ -206,7 +220,7 @@ class ConnectedChoice extends StatelessWidget {
                   minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   backgroundColor: i == value
-                      ? selectedColor ?? cs.primary
+                      ? surfaces.chosenFill(selectedColor ?? cs.primary)
                       : surfaces.buttonFill(color ?? cs.surface),
                   foregroundColor: i == value
                       ? onSelectedColor ?? cs.onPrimary
@@ -238,6 +252,24 @@ class ConnectedChoice extends StatelessWidget {
   }
 }
 
+/// One of [ConnectedActions]. [onTap] gets the button's place, to hang a menu
+/// from.
+class ConnectedAction {
+  const ConnectedAction(this.icon, this.label, this.onTap,
+      {this.arrow = false, this.dim = false, this.fill, this.ink});
+
+  final IconData icon;
+  final String label;
+  final void Function(BuildContext button) onTap;
+
+  /// It opens a choice, so it says so.
+  final bool arrow;
+  final bool dim;
+
+  /// Instead of the run's, for one that shows a state.
+  final Color? fill, ink;
+}
+
 /// Buttons that each do something, side by side, in the style of
 /// [ConnectedChoice].
 class ConnectedActions extends StatelessWidget {
@@ -248,7 +280,7 @@ class ConnectedActions extends StatelessWidget {
     required this.ink,
   });
 
-  final List<(IconData, String, VoidCallback)> actions;
+  final List<ConnectedAction> actions;
   final Color fill, ink;
 
   @override
@@ -256,64 +288,84 @@ class ConnectedActions extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final s = Surfaces.of(context);
     // Flat buttons with nothing but their words, as they were then.
-    final flat = s.style.isOld;
+    final flat = s.style.isOld && !s.liquid;
     final apart = s.style == AppStyle.ios || s.style == AppStyle.material;
     const round = Radius.circular(22);
     final inner = apart ? round : Radius.circular(s.joint);
+    final tinted =
+        s.style == AppStyle.ios && !s.liquid && ink == cs.onSecondaryContainer;
     final onPlain = ink == cs.onSecondaryContainer;
+    Widget button(int i) {
+      final a = actions[i];
+      final plain = tinted || onPlain && flat;
+      final filled = a.fill != null && !flat;
+      // A flat button has no fill to put a state's ink on.
+      final colour = (flat ? null : a.ink) ??
+          (plain
+              ? (s.style == AppStyle.kitkat ? cs.onSurface : cs.primary)
+              : ink);
+      return Builder(
+        builder: (context) => FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            elevation: 0,
+            backgroundColor: filled
+                ? a.fill
+                : flat
+                    ? Colors.transparent
+                    : tinted
+                        ? cs.primary.withValues(alpha: 0.13)
+                        : s.buttonFill(fill),
+            foregroundColor: colour,
+          ).copyWith(
+            shape: WidgetStateProperty.resolveWith(
+              (states) => RoundedRectangleBorder(
+                borderRadius: flat
+                    ? BorderRadius.circular(2)
+                    : states.contains(WidgetState.pressed)
+                        ? const BorderRadius.all(round)
+                        : BorderRadius.horizontal(
+                            left: i == 0 ? round : inner,
+                            right: i == actions.length - 1 ? round : inner),
+              ),
+            ),
+          ),
+          onPressed: () => a.onTap(context),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!flat) ...[
+                  Icon(a.icon, size: 18),
+                  const SizedBox(width: 6),
+                ],
+                Text(flat ? a.label.toUpperCase() : a.label,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600)),
+                if (a.arrow) const Icon(Icons.arrow_drop_down, size: 20),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Row(
       children: [
         for (var i = 0; i < actions.length; i++) ...[
           if (i > 0)
-            s.style == AppStyle.kitkat
+            flat && s.style == AppStyle.kitkat
                 ? SizedBox(
                     height: 24,
                     child: VerticalDivider(
                         width: 1, color: ink.withValues(alpha: 0.25)))
                 : SizedBox(width: apart ? 8 : (flat ? 0 : 3)),
           Expanded(
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                elevation: 0,
-                backgroundColor: flat
-                    ? Colors.transparent
-                    : s.style == AppStyle.ios && onPlain
-                        ? cs.primary.withValues(alpha: 0.13)
-                        : s.buttonFill(fill),
-                foregroundColor: onPlain && (flat || s.style == AppStyle.ios)
-                    ? (s.style == AppStyle.kitkat ? cs.onSurface : cs.primary)
-                    : ink,
-              ).copyWith(
-                shape: WidgetStateProperty.resolveWith(
-                  (states) => RoundedRectangleBorder(
-                    borderRadius: flat
-                        ? BorderRadius.circular(2)
-                        : states.contains(WidgetState.pressed)
-                            ? const BorderRadius.all(round)
-                            : BorderRadius.horizontal(
-                                left: i == 0 ? round : inner,
-                                right: i == actions.length - 1 ? round : inner),
-                  ),
-                ),
-              ),
-              onPressed: actions[i].$3,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (!flat) ...[
-                      Icon(actions[i].$1, size: 18),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(flat ? actions[i].$2.toUpperCase() : actions[i].$2,
-                        style: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
+            child: Opacity(
+              opacity: actions[i].dim ? 0.45 : 1,
+              child: button(i),
             ),
           ),
         ],

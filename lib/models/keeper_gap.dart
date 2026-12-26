@@ -15,7 +15,8 @@ class KeeperGap {
   static List<KeeperGap> parse(String? raw) => [
         for (final line in (raw ?? '').split('\n'))
           if (line.split(',') case [final from, final to, final reason])
-            if ((int.tryParse(from), int.tryParse(to)) case (final f?, final t?))
+            if ((int.tryParse(from), int.tryParse(to))
+                case (final f?, final t?))
               KeeperGap(DateTime.fromMillisecondsSinceEpoch(f),
                   DateTime.fromMillisecondsSinceEpoch(t), reason),
       ];

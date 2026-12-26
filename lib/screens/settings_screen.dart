@@ -58,9 +58,21 @@ class _SettingsScreenState extends State<SettingsScreen>
         (label: context.l10n.duration5Minutes, seconds: 300),
       ];
 
+  /// Whether the costly mix was already on, so it is said once as it turns on.
+  bool _heavy = lookNotifier.value.heavy;
+
+  void _warnIfHeavy() {
+    final look = lookNotifier.value;
+    final heavy =
+        look.heavyOn(dark: Theme.of(context).brightness == Brightness.dark);
+    if (heavy && !_heavy) _say(context.l10n.lookHeavy);
+    _heavy = heavy;
+  }
+
   @override
   void initState() {
     super.initState();
+    lookNotifier.addListener(_warnIfHeavy);
     WidgetsBinding.instance.addObserver(this);
     _load();
   }
@@ -155,11 +167,12 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   void dispose() {
+    lookNotifier.removeListener(_warnIfHeavy);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  final _open = <String>{'look'};
+  final _open = <String>{'monitor'};
   bool _picking = false;
 
   @override
@@ -188,15 +201,29 @@ class _SettingsScreenState extends State<SettingsScreen>
       builder: (context, _) {
         final look = lookNotifier.value;
         const keys = [
+          'monitor',
+          'relaunch',
           'look',
+          'cards',
+          'effects',
           'nav',
           'feel',
-          'checks',
-          'relaunch',
           'backup',
           'updates',
           'more'
         ];
+        final rows = lookRows(context, look,
+            picking: _picking,
+            onPick: () => setState(() => _picking = !_picking));
+        Widget group(String title) => Padding(
+              padding: const EdgeInsets.fromLTRB(28, 18, 28, 2),
+              child: Semantics(
+                header: true,
+                child: Text(title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ),
+            );
         final all = _open.length == keys.length;
         return WashPage(
           child: Scaffold(
@@ -236,47 +263,28 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                   ]),
                 ),
-                section('look', Icons.palette_outlined, l10n.appearance,
-                    children: lookRows(context, look,
-                        picking: _picking,
-                        onPick: () => setState(() => _picking = !_picking))),
-                section('nav', Icons.space_bar, l10n.navBar, children: [
-                  for (final (style, title, text) in [
-                    (
-                      NavStyle.expressive,
-                      l10n.navExpressive,
-                      l10n.navExpressiveNote
-                    ),
-                    (NavStyle.liquid, l10n.navLiquid, l10n.navLiquidNote),
-                    (NavStyle.frosted, l10n.navFrosted, l10n.navFrostedNote),
-                    (NavStyle.material, l10n.navMaterial, l10n.navMaterialNote),
-                    (NavStyle.oreo, 'Android 8 Oreo', l10n.navOreoNote),
-                    (NavStyle.kitkat, 'Android 4.4 KitKat', l10n.navKitkatNote),
-                  ])
-                    _NavChoice(
-                      style: style,
-                      title: title,
-                      note: text,
-                      selected: look.nav == style,
-                      onTap: () => saveLook(look.copyWith(nav: style)),
-                    ),
-                ]),
-                section('feel', Icons.touch_app_outlined, l10n.interaction,
+                group(l10n.settingsWatching),
+                section('monitor', Icons.visibility_outlined,
+                    l10n.sectionMonitoring,
                     children: [
-                      _swipe(l10n.swipeRight, Icons.swipe_right_outlined,
-                          look.swipeRight, (c) => look.copyWith(swipeRight: c)),
-                      _swipe(l10n.swipeLeft, Icons.swipe_left_outlined,
-                          look.swipeLeft, (c) => look.copyWith(swipeLeft: c)),
                       SettingSwitch(
-                        icon: Icons.vibration,
-                        title: l10n.haptics,
-                        note: l10n.hapticsNote,
-                        value: look.haptics,
-                        onChanged: (v) => saveLook(look.copyWith(haptics: v)),
+                        icon: Icons.notifications_outlined,
+                        title: l10n.notifications,
+                        note: l10n.notificationsNote,
+                        value: _notifications,
+                        onChanged: _setNotifications,
                       ),
-                    ]),
-                section('checks', Icons.schedule, l10n.intervalChecking,
-                    children: [
+                      SettingSwitch(
+                        icon: Icons.person_add_alt_outlined,
+                        title: l10n.askAccess,
+                        note: l10n.askAccessNote,
+                        value: _askAccess,
+                        onChanged: (v) async {
+                          final prefs = await SharedPreferences.getInstance();
+                          await prefs.setBool('ask_new_access', v);
+                          if (mounted) setState(() => _askAccess = v);
+                        },
+                      ),
                       SettingSwitch(
                         icon: Icons.update,
                         title: l10n.enableIntervalChecking,
@@ -310,24 +318,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ),
                         ],
                         onChanged: _setDefaultInterval,
-                      ),
-                      SettingSwitch(
-                        icon: Icons.notifications_outlined,
-                        title: l10n.notifications,
-                        note: l10n.notificationsNote,
-                        value: _notifications,
-                        onChanged: _setNotifications,
-                      ),
-                      SettingSwitch(
-                        icon: Icons.person_add_alt_outlined,
-                        title: l10n.askAccess,
-                        note: l10n.askAccessNote,
-                        value: _askAccess,
-                        onChanged: (v) async {
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setBool('ask_new_access', v);
-                          if (mounted) setState(() => _askAccess = v);
-                        },
                       ),
                     ]),
                 section('relaunch', Icons.restart_alt, l10n.appRelaunch,
@@ -374,12 +364,66 @@ class _SettingsScreenState extends State<SettingsScreen>
                         onChanged: _setRelaunchWaitForMedia,
                       ),
                     ]),
+                group(l10n.settingsLook),
+                section('look', Icons.palette_outlined, l10n.sectionStyle,
+                    children: rows.style),
+                section('cards', Icons.dashboard_outlined, l10n.sectionCards,
+                    children: rows.cards),
+                section(
+                    'effects', Icons.auto_awesome_outlined, l10n.sectionEffects,
+                    children: rows.effects),
+                section('nav', Icons.space_bar, l10n.navBar, children: [
+                  for (final (style, title, text) in [
+                    (
+                      NavStyle.expressive,
+                      l10n.navExpressive,
+                      l10n.navExpressiveNote
+                    ),
+                    (NavStyle.liquid, l10n.navLiquid, l10n.navLiquidNote),
+                    (NavStyle.frosted, l10n.navFrosted, l10n.navFrostedNote),
+                    (NavStyle.material, l10n.navMaterial, l10n.navMaterialNote),
+                    (NavStyle.oreo, 'Android 8 Oreo', l10n.navOreoNote),
+                    (NavStyle.kitkat, 'Android 4.4 KitKat', l10n.navKitkatNote),
+                  ])
+                    _NavChoice(
+                      style: style,
+                      title: title,
+                      note: text,
+                      selected: look.nav == style,
+                      onTap: () => saveLook(look.copyWith(nav: style)),
+                    ),
+                ]),
+                section('feel', Icons.touch_app_outlined, l10n.interaction,
+                    children: [
+                      _swipe(l10n.swipeRight, Icons.swipe_right_outlined,
+                          look.swipeRight, (c) => look.copyWith(swipeRight: c)),
+                      _swipe(l10n.swipeLeft, Icons.swipe_left_outlined,
+                          look.swipeLeft, (c) => look.copyWith(swipeLeft: c)),
+                      SettingSwitch(
+                        icon: Icons.vibration,
+                        title: l10n.haptics,
+                        note: l10n.hapticsNote,
+                        value: look.haptics,
+                        onChanged: (v) => saveLook(look.copyWith(haptics: v)),
+                      ),
+                    ]),
+                group(l10n.settingsApp),
                 section(
                     'backup', Icons.settings_backup_restore, l10n.backupSection,
                     child: BackupSection(onRestored: _load)),
                 section('updates', Icons.system_update, l10n.updates,
                     child: const UpdateSection()),
-                section('more', Icons.more_horiz, l10n.cardMore, children: [
+                section('more', Icons.tune, l10n.sectionGeneral, children: [
+                  SettingRow(
+                    icon: Icons.widgets_outlined,
+                    title: l10n.widgetAdd,
+                    note: l10n.widgetAddNote,
+                    onTap: () async {
+                      if (!await _system.pinWidget() && mounted) {
+                        _say(l10n.widgetByHand);
+                      }
+                    },
+                  ),
                   SettingChoice<int>(
                     icon: Icons.history,
                     title: l10n.historyKeep,

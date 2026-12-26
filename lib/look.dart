@@ -67,6 +67,12 @@ class Look {
     this.buttons = Finish.solid,
     this.mutedCards = false,
     this.fadeCards = false,
+    this.cardOpacity = 1,
+    this.cardBorder = true,
+    this.appBorder = false,
+    this.borderOpacity = 0.07,
+    this.glassTilt = true,
+    this.compactCards = false,
     this.statusStripe = true,
     this.styleColour = false,
     this.haptics = true,
@@ -102,6 +108,30 @@ class Look {
   /// An open coloured card loses its colour towards the bottom.
   final bool fadeCards;
 
+  /// How much of a card's own background shows, on top of what its finish does.
+  final double cardOpacity;
+
+  /// The hairline round cards, in the colour of the card's app if [appBorder].
+  final bool cardBorder, appBorder;
+  final double borderOpacity;
+
+  /// The light on glass follows the phone's tilt.
+  final bool glassTilt;
+
+  /// An open card has one row of buttons at its top, not two apart.
+  final bool compactCards;
+
+  bool get liquid =>
+      cards == Finish.liquid ||
+      buttons == Finish.liquid ||
+      nav == NavStyle.liquid;
+
+  /// Glass that is redrawn all the time, from both ends.
+  bool get heavy => liquid && glassTilt && backdrop == Backdrop.moving;
+
+  /// [heavy] as seen: pure black hides the background in the dark.
+  bool heavyOn({required bool dark}) => heavy && !(dark && pureBlack);
+
   /// The state's colour down the left of each card.
   final bool statusStripe;
 
@@ -135,6 +165,12 @@ class Look {
     Finish? buttons,
     bool? mutedCards,
     bool? fadeCards,
+    double? cardOpacity,
+    bool? cardBorder,
+    bool? appBorder,
+    double? borderOpacity,
+    bool? glassTilt,
+    bool? compactCards,
     bool? statusStripe,
     bool? styleColour,
     bool? haptics,
@@ -158,6 +194,12 @@ class Look {
         buttons: buttons ?? this.buttons,
         mutedCards: mutedCards ?? this.mutedCards,
         fadeCards: fadeCards ?? this.fadeCards,
+        cardOpacity: cardOpacity ?? this.cardOpacity,
+        cardBorder: cardBorder ?? this.cardBorder,
+        appBorder: appBorder ?? this.appBorder,
+        borderOpacity: borderOpacity ?? this.borderOpacity,
+        glassTilt: glassTilt ?? this.glassTilt,
+        compactCards: compactCards ?? this.compactCards,
         statusStripe: statusStripe ?? this.statusStripe,
         styleColour: styleColour ?? this.styleColour,
         haptics: haptics ?? this.haptics,
@@ -170,7 +212,7 @@ class Look {
     final (nav, cards, buttons) = switch (style) {
       AppStyle.expressive => (NavStyle.expressive, solid, solid),
       AppStyle.material => (NavStyle.material, solid, solid),
-      // Apple keeps glass to what floats. Lists stay solid.
+      // Its controls are glass. Lists stay solid.
       AppStyle.ios => (NavStyle.liquid, solid, Finish.liquid),
       AppStyle.frosted => (NavStyle.frosted, Finish.frosted, Finish.frosted),
       AppStyle.oreo => (NavStyle.oreo, solid, solid),
@@ -220,6 +262,12 @@ class Look {
         'buttons': buttons.name,
         'mutedCards': mutedCards,
         'fadeCards': fadeCards,
+        'cardOpacity': cardOpacity,
+        'cardBorder': cardBorder,
+        'appBorder': appBorder,
+        'borderOpacity': borderOpacity,
+        'glassTilt': glassTilt,
+        'compactCards': compactCards,
         'statusStripe': statusStripe,
         'styleColour': styleColour,
         'haptics': haptics,
@@ -240,8 +288,8 @@ class Look {
         values.asNameMap()[m[key]] ?? fallback;
     bool flag(String key, bool fallback) =>
         m[key] is bool ? m[key] as bool : fallback;
-    double number(String key, double low, double high) =>
-        m[key] is num ? (m[key] as num).toDouble().clamp(low, high) : 1;
+    double number(String key, double low, double high, [double or = 1]) =>
+        m[key] is num ? (m[key] as num).toDouble().clamp(low, high) : or;
     return Look(
       themeMode: pick(ThemeMode.values, 'themeMode', base.themeMode),
       pureBlack: flag('pureBlack', base.pureBlack),
@@ -265,6 +313,12 @@ class Look {
       buttons: pick(Finish.values, 'buttons', base.buttons),
       mutedCards: flag('mutedCards', base.mutedCards),
       fadeCards: flag('fadeCards', base.fadeCards),
+      cardOpacity: number('cardOpacity', 0.1, 1),
+      cardBorder: flag('cardBorder', base.cardBorder),
+      appBorder: flag('appBorder', base.appBorder),
+      borderOpacity: number('borderOpacity', 0, 1, base.borderOpacity),
+      glassTilt: flag('glassTilt', base.glassTilt),
+      compactCards: flag('compactCards', base.compactCards),
       statusStripe: flag('statusStripe', base.statusStripe),
       styleColour: flag('styleColour', base.styleColour),
       haptics: flag('haptics', base.haptics),

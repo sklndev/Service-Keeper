@@ -61,8 +61,9 @@ class M3EDismissibleCardStyle {
   /// Extra gap beside an open item. Added for Service Keeper.
   final double openGap;
 
-  /// Drawn over every card, given its corners. Added for Service Keeper.
-  final Decoration Function(BorderRadius radius)? foreground;
+  /// Drawn over every card, given its corners and context. Added for Service
+  /// Keeper.
+  final Decoration Function(BorderRadius radius, BuildContext card)? foreground;
 
   /// Resting elevation.
   final double elevation;
@@ -325,8 +326,7 @@ class M3EDismissibleCardStyle {
       flyMotion: flyMotion ?? this.flyMotion,
       backgroundBorderRadius:
           backgroundBorderRadius ?? this.backgroundBorderRadius,
-      secondaryBackgroundBorderRadius:
-          secondaryBackgroundBorderRadius ??
+      secondaryBackgroundBorderRadius: secondaryBackgroundBorderRadius ??
           this.secondaryBackgroundBorderRadius,
       collapseSpeed: collapseSpeed ?? this.collapseSpeed,
       pressedScale: pressedScale ?? this.pressedScale,

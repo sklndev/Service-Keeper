@@ -19,6 +19,7 @@ import 'info_tip.dart';
 import 'setting_choice.dart';
 import 'setting_row.dart';
 import 'setting_switch.dart';
+import 'keeper_dialog.dart';
 
 /// Backup folders, automatic backups, and import, export and restore.
 class BackupSection extends StatefulWidget {
@@ -136,7 +137,7 @@ class _BackupSectionState extends State<BackupSection> {
       final missing = backup.missingPackages.length;
       final now = await storage.loadServices();
       if (!mounted) return;
-      final ok = await showDialog<bool>(
+      final ok = await showKeeperDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(l10n.restoreBackup),

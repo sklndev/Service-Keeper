@@ -1,31 +1,25 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../app_settings_notifier.dart';
-import '../look.dart';
-import '../theme.dart';
 import '../l10n/l10n.dart';
 import '../models/audit_event.dart';
 import '../models/monitored_service.dart';
-import '../models/dial_shape.dart';
 import '../models/keeper_gap.dart';
 import '../models/watch_summary.dart';
 import '../services/app_info_service.dart';
 import '../services/database_service.dart';
 import '../services/storage_service.dart';
+import '../services/system_service.dart';
 import '../widgets/expressive_loader.dart';
+import '../widgets/history_dial.dart';
 import '../widgets/panes.dart';
 import '../widgets/run_card.dart';
 import '../widgets/surfaces.dart';
-import '../widgets/watch_dial.dart';
 import '../widgets/wash_page.dart';
-
-/// Counts midnights, not periods of 24 hours. UTC keeps clock changes out of it.
-@visibleForTesting
-int calendarDaysBetween(DateTime from, DateTime to) =>
-    DateTime.utc(to.year, to.month, to.day)
-        .difference(DateTime.utc(from.year, from.month, from.day))
-        .inDays;
+import '../widgets/watch_header.dart' show durationText;
+import '../widgets/smooth_size.dart';
 
 const _restartKinds = {
   AuditEventType.detectedStopped,
@@ -125,6 +119,12 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
 
   /// Days before today.
   int _day = 0;
+
+  /// Shows the week instead.
+  bool _week = false;
+
+  /// Every stop and restart of the last week, however many.
+  List<AuditEvent> _watched = [];
   int? _scrub;
   List<KeeperGap> _gaps = [];
   final _names = <String, String>{};
@@ -145,6 +145,11 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
       serviceClass: widget._serviceClass,
       limit: 2000,
     );
+    final watched = await _db.watchEventsSince(
+      DateTime.now().subtract(const Duration(days: 7)),
+      packageName: widget._packageName,
+      serviceClass: widget._serviceClass,
+    );
     final gaps = await StorageService().loadKeeperGaps();
     if (colorfulCardsNotifier.value) {
       for (final pkg in events.map((e) => e.packageName).toSet()) {
@@ -161,6 +166,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     if (!mounted) return;
     setState(() {
       _events = events;
+      _watched = watched;
       _gaps = gaps;
       _loading = false;
     });
@@ -189,7 +195,8 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     final until = _until;
-    final from = clockStart(until);
+    final from =
+        _week ? until.subtract(const Duration(days: 7)) : clockStart(until);
     final day = [
       for (final e in _events)
         if (!e.timestamp.isBefore(from) && !e.timestamp.isAfter(until)) e
@@ -252,11 +259,11 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
             : wide
                 ? Panes(
                     left: SingleChildScrollView(
-                        child: _dial(context, day, until)),
+                        child: _dial(context, until, wide)),
                     right: CustomScrollView(slivers: [chips, list]),
                   )
                 : CustomScrollView(slivers: [
-                    SliverToBoxAdapter(child: _dial(context, day, until)),
+                    SliverToBoxAdapter(child: _dial(context, until, wide)),
                     chips,
                     list,
                   ]),
@@ -264,126 +271,36 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     );
   }
 
-  Widget _dial(BuildContext context, List<AuditEvent> day, DateTime until) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final slots = clockSlots(
-        day.where((e) =>
-            e.eventType == AuditEventType.restartSuccess ||
-            e.eventType == AuditEventType.restartFailed),
-        until);
-    int count(AuditEventType type) =>
-        slots.expand((s) => s).where((e) => e.eventType == type).length;
-    final failed = count(AuditEventType.restartFailed);
-    final done = count(AuditEventType.restartSuccess);
-    final at = _scrub;
-    final title = at == null
-        ? '$done'
-        : clockTime(DateTime(2000, 1, 1, at ~/ 4, at % 4 * 15));
-    final note = at == null
-        ? [
-            l10n.historyRestarts(done),
-            if (failed > 0) l10n.watchFailed(failed),
-          ].join('\n')
-        : slots[at].isEmpty
-            ? l10n.watchNoRestartHere
-            : {
-                for (final e in slots[at])
-                  _names[e.packageName] ?? e.displayLabel
-              }.take(3).join('\n');
+  Widget _dial(BuildContext context, DateTime until, bool wide) {
     final oldest = _events.isEmpty
         ? 0
         : calendarDaysBetween(_events.last.timestamp, DateTime.now());
-    final label = switch (_day) {
-      0 => l10n.historyToday,
-      1 => l10n.historyYesterday,
-      _ => MaterialLocalizations.of(context).formatMediumDate(until),
-    };
-
-    const diameter = 248.0;
-    return Column(
-      children: [
-        SizedBox(
-          height: diameter + 12,
-          child: LayoutBuilder(builder: (context, constraints) {
-            final centre = Offset(constraints.maxWidth / 2, diameter / 2 + 4);
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                WatchDial(
-                  // A new day draws itself afresh.
-                  key: ValueKey(_day),
-                  slots: slots,
-                  shape: DialShape(
-                    now: until,
-                    center: centre,
-                    radius: diameter / 2 - 30,
-                    lineMid: centre,
-                    lineWidth: diameter,
-                    t: 0,
-                  ),
-                  appColors: colorfulCardsNotifier.value ? _colors : null,
-                  scrub: at,
-                  onScrub: (slot) => setState(() => _scrub = slot),
-                  semanticLabel: '$label. $note',
-                  gaps: [
-                    for (final g in _gaps)
-                      if (g.within(until) case final part?) part.ages(until)
-                  ],
-                ),
-                Center(
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: SizedBox(
-                        width: diameter - 92,
-                        height: diameter - 100,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(title,
-                                  style: titleStyle(
-                                      theme.textTheme, cs.onSurface, 40)),
-                              Text(note,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodySmall
-                                      ?.copyWith(color: cs.onSurfaceVariant)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton(
-              tooltip: l10n.historyEarlier,
-              onPressed: _day >= oldest ? null : () => setState(() => _day++),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            SizedBox(
-              width: 150,
-              child: Text(label,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleSmall),
-            ),
-            IconButton(
-              tooltip: l10n.historyLater,
-              onPressed: _day == 0 ? null : () => setState(() => _day--),
-              icon: const Icon(Icons.chevron_right),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-      ],
+    final size = MediaQuery.sizeOf(context);
+    return HistoryDial(
+      diameter: wide
+          ? math
+              .min(Panes.leftWidth(context) - 24, size.height - 260)
+              .clamp(200.0, 380.0)
+          : math.min(size.width - 60, 272),
+      week: _week,
+      onWeek: (week) => setState(() {
+        _week = week;
+        _day = 0;
+        _scrub = null;
+      }),
+      day: _day,
+      onDay: (day) => setState(() => _day = day),
+      oldest: oldest,
+      until: until,
+      // The week is complete. Further back there is only what was read.
+      events: _day < 6 ? _watched : _events,
+      gaps: _gaps,
+      appColors: colorfulCardsNotifier.value ? _colors : null,
+      nameOf: (pkg) => _names[pkg] ?? pkg.split('.').last,
+      oneApp: widget._packageName != null,
+      scrub: _scrub,
+      onScrub: (slot) => setState(() => _scrub = slot),
+      onAppInfo: SystemService().openAppInfo,
     );
   }
 
@@ -457,6 +374,14 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     final service = widget._serviceClass == null && names.length == 1
         ? ' · ${names.first}'
         : '';
+    final stop = story
+        .lastWhere((e) => e.eventType == AuditEventType.detectedStopped,
+            orElse: () => story.first)
+        .timestamp;
+    final took = back == 0 || !story.first.timestamp.isAfter(stop)
+        ? ''
+        : l10n.tookTime(
+            durationText(l10n, story.first.timestamp.difference(stop)));
     final times =
         story.where((e) => e.eventType == AuditEventType.restartSuccess).length;
     if (back + failed < 2) {
@@ -466,11 +391,14 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
               e.eventType == AuditEventType.restartFailed,
           orElse: () => story.first);
       final often = times > 1 ? ' ×$times' : '';
-      return ('${_eventLabel(newest.eventType)}$service$often', failed > 0);
+      return (
+        '${_eventLabel(newest.eventType)}$took$service$often',
+        failed > 0
+      );
     }
     return (
       [
-        if (back > 0) l10n.historyBack(back),
+        if (back > 0) '${l10n.historyBack(back)}$took',
         if (failed > 0) l10n.watchFailed(failed),
       ].join(' · '),
       failed > 0
@@ -485,7 +413,6 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
     final (outcome, bad) = _outcome(story);
     final everyApp = widget._packageName == null;
     final open = _open.contains(e);
-    final still = MediaQuery.disableAnimationsOf(context);
     // The day changes at midnight, which is not where this list starts.
     bool crosses(int i) =>
         i > 0 &&
@@ -493,6 +420,15 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                 stories[i].first.timestamp, stories[i - 1].first.timestamp) >
             0;
     final next = i + 1 < stories.length;
+
+    // The day's cards are lit as one.
+    var from = i, to = i + 1;
+    while (from > 0 && !crosses(from)) {
+      from--;
+    }
+    while (to < stories.length && !crosses(to)) {
+      to++;
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -509,6 +445,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
         RunCard(
           first: i == 0 || crosses(i),
           last: !next || crosses(i + 1),
+          part: (i - from, to - from),
           child: Semantics(
             expanded: open,
             child: InkWell(
@@ -549,10 +486,7 @@ class _ServiceAuditScreenState extends State<ServiceAuditScreen> {
                       ),
                     ),
                   ),
-                  AnimatedSize(
-                    duration: Duration(milliseconds: still ? 0 : 260),
-                    curve: settleCurve,
-                    alignment: Alignment.topCenter,
+                  SmoothSize(
                     child: open
                         ? _steps(story)
                         : const SizedBox(width: double.infinity),

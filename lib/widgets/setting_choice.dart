@@ -46,7 +46,7 @@ class _SettingChoiceState<T> extends State<SettingChoice<T>> {
     final picked = await showChoiceMenu<T>(
       _button.currentContext!,
       value: widget.value,
-      options: [for (final o in widget.options) (o.$1, o.$2)],
+      options: [for (final o in widget.options) MenuOption(o.$1, o.$2)],
     );
     if (!mounted) return;
     setState(() => _open = false);
@@ -60,11 +60,11 @@ class _SettingChoiceState<T> extends State<SettingChoice<T>> {
     final cs = Theme.of(context).colorScheme;
     // These systems show the value as words with an arrow, not on a button.
     final s = Surfaces.of(context);
-    final plain = s.platform;
+    final plain = s.platform && !s.liquid;
     final current = widget.options.firstWhere((o) => o.$1 == widget.value,
         orElse: () => widget.options.first);
     // Older settings had the value under the name.
-    if (s.style.isOld) {
+    if (s.style.isOld && !s.liquid) {
       return SettingRow(
         key: _button,
         icon: widget.icon,

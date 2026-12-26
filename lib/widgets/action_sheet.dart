@@ -1,6 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import 'plain_run.dart';
+import '../look.dart';
+import 'glass_rim.dart';
+import 'surfaces.dart';
 
 class SheetAction {
   const SheetAction(this.value, this.icon, this.label, {this.danger = false});
@@ -12,17 +17,50 @@ class SheetAction {
 }
 
 /// The app's bottom sheet.
-Future<T?> showKeeperSheet<T>(BuildContext context, WidgetBuilder builder) =>
-    showModalBottomSheet<T>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: builder,
-    );
+Future<T?> showKeeperSheet<T>(BuildContext context, WidgetBuilder builder) {
+  final surfaces = Surfaces.of(context);
+  final cs = Theme.of(context).colorScheme;
+  final corners = BorderRadius.vertical(top: Radius.circular(surfaces.dialog));
+  final glass = surfaces.liquid && lookNotifier.value.blur;
+  return showModalBottomSheet<T>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: !glass,
+    elevation: glass ? 0 : null,
+    backgroundColor: glass ? Colors.transparent : cs.surfaceContainerLow,
+    shape: RoundedRectangleBorder(borderRadius: corners),
+    clipBehavior: glass ? Clip.antiAlias : null,
+    builder: !glass
+        ? builder
+        : (context) => BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Glass(
+                radius: corners,
+                child: ColoredBox(
+                  color: cs.surfaceContainerLow.withValues(alpha: 0.6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Material's own handle would lie outside the glass.
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Container(
+                          width: 32,
+                          height: 4,
+                          decoration: ShapeDecoration(
+                              color: cs.onSurfaceVariant,
+                              shape: const StadiumBorder()),
+                        ),
+                      ),
+                      Flexible(child: builder(context)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+  );
+}
 
 /// A bottom sheet of actions for [header], as one connected run. Returns the
 /// chosen action's value.

@@ -66,6 +66,7 @@ class KeeperForegroundService : Service() {
     private val languageListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == APP_LANGUAGE_KEY) refreshLocalizedNotification()
         NewAccess.onWatchedChanged(applicationContext, key)
+        if (key == SERVICES_KEY) KeeperWidget.refresh(applicationContext)
     }
 
     private fun refreshLocalizedNotification() {
@@ -98,6 +99,8 @@ class KeeperForegroundService : Service() {
                 KeeperGaps.beat(applicationContext)
                 noticeRecovered()
             }
+            // Its hand is a clock's, and the dial turns by the quarter hour.
+            if (pollCount % 30 == 0) KeeperWidget.refresh(applicationContext)
             relaunchPollHandler.postDelayed(this, RELAUNCH_POLL_INTERVAL_MS)
         }
     }
@@ -126,13 +129,16 @@ class KeeperForegroundService : Service() {
         startLogcatMonitor()
         checkAccessibilityServices()
         checkNotificationListeners(askAndroid = true)
+        KeeperWidget.refresh(applicationContext)
     }
+    private val binderDeadListener = Shizuku.OnBinderDeadListener { KeeperWidget.refresh(applicationContext) }
 
     override fun onCreate() {
         super.onCreate()
         KeeperGaps.onStart(applicationContext)
         languagePreferences.registerOnSharedPreferenceChangeListener(languageListener)
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
+        Shizuku.addBinderDeadListener(binderDeadListener)
         startA11yObserver()
         startNotifObserver()
         startUnlockReceiver()
@@ -165,6 +171,7 @@ class KeeperForegroundService : Service() {
         languagePreferences.unregisterOnSharedPreferenceChangeListener(languageListener)
         super.onDestroy()
         Shizuku.removeBinderReceivedListener(binderReceivedListener)
+        Shizuku.removeBinderDeadListener(binderDeadListener)
         stopLogcatMonitor()
         stopA11yObserver()
         stopNotifObserver()

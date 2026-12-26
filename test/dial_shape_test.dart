@@ -19,7 +19,7 @@ void main() {
     final shape = _shape(0);
     for (var slot = 0; slot < clockSlotCount; slot++) {
       final (foot, out) = shape.at(shape.ageOfSlot(slot));
-      final angle = (slot + 0.5) / clockSlotCount * 2 * math.pi;
+      final angle = slot / clockSlotCount * 2 * math.pi;
       final expected = Offset(math.sin(angle), -math.cos(angle));
       expect((out - expected).distance, lessThan(1e-6), reason: 'slot $slot');
       expect((foot - const Offset(200, 200) - expected * 100).distance,

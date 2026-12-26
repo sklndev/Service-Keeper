@@ -9,12 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../look.dart';
-import '../models/dial_shape.dart';
-import '../models/watch_summary.dart';
 import '../services/app_info_service.dart';
 import '../theme.dart';
 import '../widgets/app_group_card.dart';
 import '../widgets/arrive.dart';
+import '../widgets/dial_ring.dart';
 import '../widgets/keeper_mark.dart';
 import '../widgets/watch_dial.dart';
 
@@ -311,7 +310,8 @@ class _SplashScreenState extends State<SplashScreen>
                 children: [
                   Positioned.fill(
                     child: CustomPaint(
-                      painter: _Winding(
+                      painter: DialRing(
+                        color: Colors.white,
                         now: _now,
                         centre: centre,
                         radius: ring,
@@ -357,73 +357,6 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
-}
-
-/// The dial's own ticks, dropped into place by the hand as it goes round.
-class _Winding extends CustomPainter {
-  _Winding({
-    required this.now,
-    required this.centre,
-    required this.radius,
-    required this.wound,
-    required this.pulse,
-  });
-
-  final DateTime now;
-  final Offset centre;
-  final double radius, wound, pulse;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shape = DialShape(
-      now: now,
-      center: centre,
-      radius: radius,
-      lineMid: centre,
-      lineWidth: 0,
-      t: 0,
-    );
-    for (var i = 0; i < clockSlotCount; i++) {
-      final age = shape.ageOfSlot(i);
-      // Behind the hand, over the last eighth of its turn.
-      final p = ((wound * 1.12 - age) / 0.12).clamp(0.0, 1.0);
-      if (p == 0) continue;
-      final (foot, out) = shape.at(age);
-      final major = i % 24 == 0;
-      // Falls in from outside, a little too far, and settles.
-      final drop = 34 * (1 - Curves.easeOutBack.transform(p));
-      // The ripple starts where the hand stopped and runs both ways.
-      final away = math.min(age, 1 - age) * 2;
-      final wave = pulse <= 0 || pulse >= 1
-          ? 0.0
-          : math.exp(-math.pow((away - pulse * 1.25) / 0.16, 2));
-      canvas.drawLine(
-        foot + out * (drop - (major ? 3 : 0)),
-        foot + out * (drop + (major ? 10 : 7) + 13 * wave),
-        Paint()
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = (major ? 2 : 1.5) + 1.5 * wave
-          ..color = Colors.white.withValues(
-              alpha: p * (0.62 + 0.38 * math.max(wave, major ? 1 : 0))),
-      );
-    }
-    if (wound <= 0) return;
-    final (foot, out) = shape.at(wound);
-    final hand = Paint()
-      ..color = Colors.white.withValues(alpha: (wound * 8).clamp(0.0, 1.0))
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 2;
-    canvas
-      ..drawLine(foot - out * 19, foot - out * 8, hand)
-      ..drawCircle(foot - out * 8, 3, hand);
-  }
-
-  @override
-  bool shouldRepaint(_Winding old) =>
-      old.wound != wound ||
-      old.pulse != pulse ||
-      old.radius != radius ||
-      old.centre != centre;
 }
 
 class _Circle extends CustomClipper<Rect> {

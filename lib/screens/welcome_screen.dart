@@ -27,6 +27,7 @@ import '../widgets/surfaces.dart';
 import '../widgets/wash.dart';
 import '../widgets/watch_dial.dart';
 import '../widgets/watch_header.dart';
+import '../widgets/smooth_size.dart';
 
 /// Shown once, on the first start, before [next]. One dial stays on screen all
 /// the way: it draws itself, an app gets thrown off it and comes back, and it
@@ -40,7 +41,9 @@ class WelcomeScreen extends StatefulWidget {
 
   static Future<bool> shouldShow() async {
     final prefs = await SharedPreferences.getInstance();
-    return !(prefs.getBool(_seenKey) ?? false);
+    // Someone who already watches apps has updated, and needs no welcome.
+    return !(prefs.getBool(_seenKey) ?? false) &&
+        !prefs.containsKey('monitored_services');
   }
 
   @override
@@ -458,9 +461,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
           child: Row(
             children: [
-              AnimatedSize(
-                duration: Duration(milliseconds: still ? 0 : 260),
-                curve: settleCurve,
+              SmoothSize(
+                alignment: Alignment.center,
                 child: _page == 0
                     ? const SizedBox(height: 48)
                     : Padding(

@@ -4,13 +4,31 @@ import 'package:flutter/material.dart';
 
 import '../look.dart';
 import 'surfaces.dart';
+import 'glass_rim.dart';
+
+class MenuOption<T> {
+  const MenuOption(this.value, this.name,
+      {this.icon, this.gap = false, this.danger = false});
+
+  final T value;
+  final String name;
+
+  /// Null for a choice, which has a tick when it is the current one.
+  final IconData? icon;
+
+  /// A line above it.
+  final bool gap;
+
+  /// It takes something away.
+  final bool danger;
+}
 
 /// Opens a menu at [context]'s widget, with the screen behind it dimmed and,
 /// if blurring is on, softly blurred.
 Future<T?> showChoiceMenu<T>(
   BuildContext context, {
-  required T value,
-  required List<(T, String)> options,
+  T? value,
+  required List<MenuOption<T>> options,
 }) {
   final navigator = Navigator.of(context);
   final box = context.findRenderObject()! as RenderBox;
@@ -34,8 +52,8 @@ class _MenuRoute<T> extends PopupRoute<T> {
   });
 
   final Rect anchor;
-  final T value;
-  final List<(T, String)> options;
+  final T? value;
+  final List<MenuOption<T>> options;
 
   @override
   final String barrierLabel;
@@ -58,12 +76,11 @@ class _MenuRoute<T> extends PopupRoute<T> {
       Animation<double> secondaryAnimation) {
     final still = MediaQuery.disableAnimationsOf(context);
     final blur = lookNotifier.value.blur;
+    final sigma = Surfaces.of(context).liquid ? 9.0 : 4.0;
     final shown = still
         ? const AlwaysStoppedAnimation(1.0)
         : CurvedAnimation(
-            parent: animation,
-            curve: settleCurve,
-            reverseCurve: Curves.easeIn);
+            parent: animation, curve: settleCurve, reverseCurve: Curves.easeIn);
     return Stack(
       children: [
         Positioned.fill(
@@ -76,7 +93,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
                 if (!blur) return dim;
                 return BackdropFilter(
                   filter: ui.ImageFilter.blur(
-                      sigmaX: 4 * shown.value, sigmaY: 4 * shown.value),
+                      sigmaX: sigma * shown.value, sigmaY: sigma * shown.value),
                   child: dim,
                 );
               },
@@ -106,87 +123,120 @@ class _MenuRoute<T> extends PopupRoute<T> {
     final s = Surfaces.of(context);
     // Menus float, so they are glass where buttons are.
     final glass = s.buttons != Finish.solid;
-    final filled = !s.platform;
+    final filled = !s.platform || s.liquid;
+    final chosen = s.liquid
+        ? cs.secondaryContainer.withValues(alpha: 0.6)
+        : cs.secondaryContainer;
     final inner = BorderRadius.circular(filled ? 16 : (s.menu > 8 ? 20 : 0));
-    return Material(
-      // The screen behind is blurred already, so glass only has to let it in.
-      color: cs.surfaceContainerHigh
-          .withValues(alpha: glass && lookNotifier.value.blur ? 0.78 : 1),
-      elevation: 6,
-      shadowColor: Colors.black54,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(s.menu),
-        side: BorderSide(
-            color: glass
-                ? Colors.white.withValues(alpha: 0.3)
-                : cs.onSurface.withValues(alpha: 0.08)),
-      ),
-      child: IntrinsicWidth(
-        child: SingleChildScrollView(
-          padding:
-              EdgeInsets.symmetric(vertical: 6, horizontal: s.menu > 8 ? 6 : 0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (option, name) in options)
-                Semantics(
-                  selected: option == value,
-                  inMutuallyExclusiveGroup: true,
-                  child: Material(
-                    color: option != value
-                        ? Colors.transparent
-                        : filled
-                            ? cs.secondaryContainer
-                            : s.style.isOld
-                                ? cs.onSurface.withValues(alpha: 0.08)
-                                : Colors.transparent,
-                    borderRadius: inner,
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => Navigator.pop(context, option),
-                      child: ConstrainedBox(
-                        constraints:
-                            const BoxConstraints(minHeight: 48, minWidth: 176),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 8, 18, 8),
-                          child: Row(
-                            children: [
-                              // They had no ticks.
-                              if (!s.style.isOld)
-                                SizedBox(
-                                  width: 32,
-                                  child: option == value
-                                      ? Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Icon(Icons.check,
-                                              size: 20,
-                                              color: filled
-                                                  ? cs.onSecondaryContainer
-                                                  : cs.primary),
-                                        )
-                                      : null,
-                                ),
-                              Flexible(
-                                child: Text(name,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                        color: option == value && filled
-                                            ? cs.onSecondaryContainer
-                                            : cs.onSurface)),
+    return Glass(
+        on: s.liquid,
+        radius: BorderRadius.circular(s.menu),
+        child: Material(
+          // The screen behind is blurred already, so glass only has to let it in.
+          color: cs.surfaceContainerHigh.withValues(
+              alpha: glass && lookNotifier.value.blur
+                  ? (s.liquid ? 0.6 : 0.78)
+                  : 1),
+          elevation: s.liquid ? 0 : 6,
+          shadowColor: Colors.black54,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(s.menu),
+            side: s.liquid
+                ? BorderSide.none
+                : BorderSide(
+                    color: glass
+                        ? Colors.white.withValues(alpha: 0.3)
+                        : cs.onSurface.withValues(alpha: 0.08)),
+          ),
+          child: IntrinsicWidth(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                  vertical: 6, horizontal: s.menu > 8 ? 6 : 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final MenuOption(
+                        value: option,
+                        :name,
+                        :icon,
+                        :gap,
+                        :danger
+                      ) in options) ...[
+                    if (gap)
+                      Divider(
+                          height: 9,
+                          indent: 8,
+                          endIndent: 8,
+                          color: cs.onSurface.withValues(alpha: 0.12)),
+                    Semantics(
+                      selected: option == value,
+                      inMutuallyExclusiveGroup: icon == null,
+                      child: Material(
+                        color: option != value
+                            ? Colors.transparent
+                            : filled
+                                ? chosen
+                                : s.style.isOld
+                                    ? cs.onSurface.withValues(alpha: 0.08)
+                                    : Colors.transparent,
+                        borderRadius: inner,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => Navigator.pop(context, option),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                                minHeight: 48, minWidth: 176),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 8, 18, 8),
+                              child: Row(
+                                children: [
+                                  if (icon != null) ...[
+                                    Icon(icon,
+                                        size: 20,
+                                        color:
+                                            danger ? cs.error : cs.onSurface),
+                                    const SizedBox(width: 14),
+                                  ]
+                                  // They had no ticks.
+                                  else if (!s.style.isOld || s.liquid)
+                                    SizedBox(
+                                      width: 32,
+                                      child: option == value
+                                          ? Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: Icon(Icons.check,
+                                                  size: 20,
+                                                  color: filled
+                                                      ? cs.onSecondaryContainer
+                                                      : cs.primary),
+                                            )
+                                          : null,
+                                    ),
+                                  Flexible(
+                                    child: Text(name,
+                                        style:
+                                            theme.textTheme.bodyLarge?.copyWith(
+                                                color: option == value && filled
+                                                    ? cs.onSecondaryContainer
+                                                    : danger
+                                                        ? cs.error
+                                                        : cs.onSurface)),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }
 

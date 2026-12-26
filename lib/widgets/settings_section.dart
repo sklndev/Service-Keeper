@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'card_run.dart';
 import 'surfaces.dart';
 import '../look.dart';
+import 'smooth_size.dart';
+import 'glass_rim.dart';
 
 /// A group of settings that folds away behind its name.
 class SettingsSection extends StatelessWidget {
@@ -40,63 +42,69 @@ class SettingsSection extends StatelessWidget {
           Semantics(
             header: true,
             expanded: open,
-            child: Material(
-              color: open
-                  ? Colors.transparent
-                  : Surfaces.of(context).platform
-                      ? Surfaces.of(context).cardFill(cs)
-                      : cs.secondaryContainer.withValues(alpha: 0.6),
-              shape: old
-                  ? Border(
-                      bottom: BorderSide(
-                          width: holo ? 2 : 1,
-                          color: cs.onSurface.withValues(
-                              alpha: holo ? 0.3 : (open ? 0 : 0.13))))
-                  : RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(
-                          Surfaces.of(context).platform
-                              ? Surfaces.of(context).outer
-                              : 28)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onToggle,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-                  child: Row(
-                    children: [
-                      // Those named their groups in words only.
-                      if (!old) ...[
-                        Icon(icon, size: 22, color: cs.primary),
-                        const SizedBox(width: 14),
-                      ],
-                      Expanded(
-                        child: Text(holo ? title.toUpperCase() : title,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontSize: old ? 14 : null,
-                                color: holo
-                                    ? cs.onSurfaceVariant
-                                    : open || old
-                                        ? cs.primary
-                                        : cs.onSurface)),
+            child: Glass(
+                on: !open &&
+                    !old &&
+                    Surfaces.of(context).cards == Finish.liquid,
+                radius: BorderRadius.circular(Surfaces.of(context).platform
+                    ? Surfaces.of(context).outer
+                    : 28),
+                child: Material(
+                  color: open
+                      ? Colors.transparent
+                      : Surfaces.of(context).platform ||
+                              Surfaces.of(context).cards == Finish.liquid
+                          ? Surfaces.of(context).cardFill(cs)
+                          : cs.secondaryContainer.withValues(alpha: 0.6),
+                  shape: old
+                      ? Border(
+                          bottom: BorderSide(
+                              width: holo ? 2 : 1,
+                              color: cs.onSurface.withValues(
+                                  alpha: holo ? 0.3 : (open ? 0 : 0.13))))
+                      : RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                              Surfaces.of(context).platform
+                                  ? Surfaces.of(context).outer
+                                  : 28)),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                      child: Row(
+                        children: [
+                          // Those named their groups in words only.
+                          if (!old) ...[
+                            Icon(icon, size: 22, color: cs.primary),
+                            const SizedBox(width: 14),
+                          ],
+                          Expanded(
+                            child: Text(holo ? title.toUpperCase() : title,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: old ? 14 : null,
+                                    color: holo
+                                        ? cs.onSurfaceVariant
+                                        : open || old
+                                            ? cs.primary
+                                            : cs.onSurface)),
+                          ),
+                          AnimatedRotation(
+                            turns: open ? 0.5 : 0,
+                            duration: Duration(milliseconds: still ? 0 : 220),
+                            curve: Curves.easeInOutCubic,
+                            child: Icon(Icons.expand_more,
+                                color: cs.onSurfaceVariant),
+                          ),
+                        ],
                       ),
-                      AnimatedRotation(
-                        turns: open ? 0.5 : 0,
-                        duration: Duration(milliseconds: still ? 0 : 220),
-                        curve: Curves.easeInOutCubic,
-                        child:
-                            Icon(Icons.expand_more, color: cs.onSurfaceVariant),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ),
+                )),
           ),
-          AnimatedSize(
-            duration: Duration(milliseconds: still ? 0 : 280),
-            curve: settleCurve,
-            alignment: Alignment.topCenter,
+          SmoothSize(
+            duration: const Duration(milliseconds: 280),
             child: open
                 ? Padding(
                     padding: const EdgeInsets.only(bottom: 8),

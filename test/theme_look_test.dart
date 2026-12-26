@@ -64,7 +64,8 @@ void main() {
             .primary,
         isNot(base.colorScheme.primary));
     expect(base.textTheme.bodyMedium!.fontFamily, 'Inter');
-    expect(own(const Look(font: AppFont.system)).textTheme.bodyMedium!.fontFamily,
+    expect(
+        own(const Look(font: AppFont.system)).textTheme.bodyMedium!.fontFamily,
         isNot('Inter'));
   });
 

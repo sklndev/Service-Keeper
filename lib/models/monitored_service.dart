@@ -173,6 +173,18 @@ class RunningService {
     this.permission = '',
   });
 
+  /// As something to watch.
+  MonitoredService toMonitored() => MonitoredService(
+        packageName: packageName,
+        serviceClass: serviceClass,
+        displayLabel: packageName.contains('life360')
+            ? 'Life360'
+            : serviceClass.split('.').last,
+        appName: appName,
+        wasRunning: isRunning,
+        lastChecked: DateTime.now(),
+      );
+
   bool get isJobService => permission == 'android.permission.BIND_JOB_SERVICE';
 
   String get displayServiceClass {

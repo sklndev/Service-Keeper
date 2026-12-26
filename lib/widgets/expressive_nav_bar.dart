@@ -5,6 +5,7 @@ import '../look.dart';
 import 'liquid_glass.dart';
 import 'surfaces.dart';
 import 'docked_nav_bar.dart';
+import 'glass_rim.dart';
 
 class ExpressiveNavDestination {
   const ExpressiveNavDestination({
@@ -92,6 +93,7 @@ class ExpressiveNavBar extends StatelessWidget {
               whole: ios,
               ink: ink.$1,
               activeFill: ink.$2,
+              glass: style == NavStyle.liquid,
               activeInk: ink.$3,
               onTap: () {
                 Haptics.tick();
@@ -123,7 +125,7 @@ class ExpressiveNavBar extends StatelessWidget {
           tint: cs.surfaceContainerHighest.withValues(alpha: 0.6),
           child: onGlass)),
       NavStyle.liquid => glass(LiquidGlass(
-          tint: cs.surface.withValues(alpha: 0.32), child: onGlass)),
+          tint: cs.surface.withValues(alpha: 0.26), child: onGlass)),
     };
 
     return Padding(
@@ -149,6 +151,7 @@ class _NavItem extends StatefulWidget {
     this.whole = false,
     required this.ink,
     required this.activeFill,
+    this.glass = false,
     required this.activeInk,
     required this.onTap,
   });
@@ -162,6 +165,9 @@ class _NavItem extends StatefulWidget {
   /// The mark goes behind the name as well.
   final bool whole;
   final Color ink, activeFill, activeInk;
+
+  /// The bar is liquid glass, and so is the mark on it.
+  final bool glass;
   final VoidCallback onTap;
 
   @override
@@ -218,6 +224,13 @@ class _NavItemState extends State<_NavItem>
       ),
     );
   }
+
+  Widget _mark(double shown, Widget child) => Glass(
+        on: widget.glass && shown > 0,
+        raised: true,
+        strength: shown.clamp(0.0, 1.0),
+        child: child,
+      );
 
   Widget _icon(double t) {
     final d = widget.destination;
@@ -299,7 +312,7 @@ class _NavItemState extends State<_NavItem>
         ),
       ),
     );
-    return _badged(tab, start: start + 17, top: 2);
+    return _badged(_mark(t, tab), start: start + 17, top: 2);
   }
 
   Widget _stacked(BuildContext context) {
@@ -345,6 +358,6 @@ class _NavItemState extends State<_NavItem>
         ],
       ),
     );
-    return _badged(tab, start: 51, top: 0);
+    return _badged(widget.whole ? _mark(t, tab) : tab, start: 51, top: 0);
   }
 }

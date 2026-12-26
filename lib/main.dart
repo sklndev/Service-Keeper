@@ -9,6 +9,7 @@ import 'look.dart';
 import 'screens/main_shell.dart';
 import 'screens/splash_screen.dart';
 import 'screens/welcome_screen.dart';
+import 'widgets/whats_new.dart';
 import 'services/keeper_backup.dart';
 import 'services/system_service.dart';
 import 'services/update_service.dart';
@@ -94,9 +95,12 @@ void main() async {
   );
 
   await loadLook(prefs);
+  final welcome = await WelcomeScreen.shouldShow();
+  // Nothing is "new" to a new install.
+  if (welcome) await markWhatsNewSeen();
   final start = _startScreen(
     splash: await SystemService().takeSplash(),
-    welcome: await WelcomeScreen.shouldShow(),
+    welcome: welcome,
   );
 
   runApp(ServiceKeeperApp(home: start));

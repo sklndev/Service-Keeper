@@ -60,6 +60,24 @@ class SystemService {
     }
   }
 
+  /// Asks the launcher to place the widget. False if it can't.
+  Future<bool> pinWidget() async {
+    try {
+      return await _channel.invokeMethod<bool>('pinWidget') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Android's page about the app, which leads to its battery settings.
+  Future<void> openAppInfo(String packageName) async {
+    try {
+      await _channel.invokeMethod('openAppInfo', {'packageName': packageName});
+    } on PlatformException {
+      // ignore
+    }
+  }
+
   Future<void> openApp(String packageName) async {
     try {
       await _channel.invokeMethod('openApp', {'packageName': packageName});

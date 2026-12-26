@@ -31,6 +31,7 @@ class WatchDial extends StatefulWidget {
     this.clearing = 0,
     this.ringLabels = true,
     this.gaps = const [],
+    this.outages = const [],
     this.appColors,
     this.onPan,
   });
@@ -44,6 +45,9 @@ class WatchDial extends StatefulWidget {
 
   /// Stretches, as ages, when Service Keeper itself was not running.
   final List<(double, double)> gaps;
+
+  /// Stretches, as ages, when something was down.
+  final List<(double, double)> outages;
 
   /// From [clockSlots].
   final List<List<AuditEvent>> slots;
@@ -305,6 +309,7 @@ class _WatchDialState extends State<WatchDial> with TickerProviderStateMixin {
                 clearing: widget.clearing,
                 ringLabels: widget.ringLabels,
                 gaps: widget.gaps,
+                outages: widget.outages,
                 colors: cs,
                 labelStyle: labelStyle,
               ),
@@ -397,6 +402,7 @@ class _DialPainter extends CustomPainter {
     required this.clearing,
     required this.ringLabels,
     required this.gaps,
+    required this.outages,
     required this.colors,
     required this.labelStyle,
   });
@@ -414,7 +420,7 @@ class _DialPainter extends CustomPainter {
   final List<Rect> clear;
   final double clearing;
   final bool ringLabels;
-  final List<(double, double)> gaps;
+  final List<(double, double)> gaps, outages;
   final ColorScheme colors;
   final TextStyle labelStyle;
 
@@ -508,6 +514,46 @@ class _DialPainter extends CustomPainter {
       endDot();
     }
 
+    // Outside the ring is what Service Keeper did. Inside it, and as long as it
+    // took, is the time without protection.
+    final inside = 8 - 2.5 * k; // On the ring, in line with the hand's end.
+    for (final (from, to) in outages) {
+      final mid = (from + to) / 2;
+      final half = math.max((to - from) / 2, 0.0015);
+      final end = math.min(mid + half, intro);
+      var age = math.max(0.0, mid - half);
+      final step = 0.004 / wide;
+      final path = Path();
+      var down = false;
+      while (age <= end) {
+        final (foot, out) = shape.at(age);
+        final at = foot - out * inside;
+        if (shape.inView(foot) == 0) {
+          down = false;
+        } else if (down) {
+          path.lineTo(at.dx, at.dy);
+        } else {
+          // A point this short would draw nothing.
+          path
+            ..moveTo(at.dx, at.dy)
+            ..relativeLineTo(0.01, 0);
+          down = true;
+        }
+        if (age == end) break;
+        age = math.min(age + step, end);
+      }
+      final (foot, out) = shape.at(mid);
+      canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = 3.5
+            ..color = colors.error.withValues(
+                alpha: (watching ? 1 : 0.5) * _clearance(foot - out * inside)));
+    }
+
     // Where the ticks stop, a dotted track says nobody was watching.
     for (final (from, to) in gaps) {
       final mid = (from + to) / 2;
@@ -544,7 +590,8 @@ class _DialPainter extends CustomPainter {
       if (watching && (age < 0.035 / wide || age > 1 - 0.035 / wide)) continue;
       final (foot, out) = shape.at(age);
       if (shape.inView(foot) < 1) continue;
-      final at = foot - out * 13;
+      // Further in at the sides, where numbers reach towards the outages.
+      final at = foot - out * (16.5 - 3.5 * k + 3 * out.dx.abs());
       final text = TextPainter(
         text: TextSpan(
           text: hour.toString().padLeft(2, '0'),

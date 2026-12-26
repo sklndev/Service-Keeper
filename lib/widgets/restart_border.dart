@@ -57,8 +57,7 @@ class _RestartBorderState extends State<RestartBorder>
     if (before == null) _done.value = 0;
     _shown.forward();
     _done.animateTo(to,
-        duration: Duration(milliseconds: still ? 0 : 450),
-        curve: settleCurve);
+        duration: Duration(milliseconds: still ? 0 : 450), curve: settleCurve);
     if (still) {
       _lap.stop();
     } else if (!_lap.isAnimating) {

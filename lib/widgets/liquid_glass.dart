@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'tilt.dart';
+import 'glass_rim.dart';
+
 /// A pill of glass that bends what scrolls behind it. Plain frosted glass where
 /// the renderer can't run the shader.
 class LiquidGlass extends StatefulWidget {
@@ -48,7 +51,7 @@ class _LiquidGlassState extends State<LiquidGlass> {
   Widget build(BuildContext context) {
     final shader = _shader;
     if (shader == null) {
-      return FrostedGlass(tint: widget.tint, child: widget.child);
+      return FrostedGlass(tint: widget.tint, child: Glass(child: widget.child));
     }
     return _GlassLayer(
       shader: shader,
@@ -173,7 +176,14 @@ class _RenderGlass extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    GlassLight.instance.addListener(markNeedsPaint);
     SchedulerBinding.instance.addPostFrameCallback(_watch);
+  }
+
+  @override
+  void detach() {
+    GlassLight.instance.removeListener(markNeedsPaint);
+    super.detach();
   }
 
   @override
@@ -194,6 +204,8 @@ class _RenderGlass extends RenderProxyBox {
       onScreen.height * dpr / 2,
       dark ? 1.0 : 0.0,
       dpr,
+      GlassLight.instance.direction.dx,
+      GlassLight.instance.direction.dy,
     ];
     // 0 and 1 are the backdrop's size, which the engine fills in.
     for (var i = 0; i < values.length; i++) {

@@ -33,6 +33,9 @@ class KeeperFlutterActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        io.flutter.plugin.common.EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "me.skln.servicekeeper/tilt"
+        ).setStreamHandler(TiltSensor(this))
 
         Shizuku.addRequestPermissionResultListener(shizukuPermListener)
 
@@ -164,6 +167,15 @@ class KeeperFlutterActivity : FlutterActivity() {
                     runOnUiThread { result.success(stop) }
                 }.start()
 
+                "openAppInfo" -> {
+                    try {
+                        startActivity(Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${call.argument<String>("packageName")}")
+                        ))
+                    } catch (_: android.content.ActivityNotFoundException) {}
+                    result.success(null)
+                }
                 "openApp" -> {
                     val pkg = call.argument<String>("packageName").orEmpty()
                     packageManager.getLaunchIntentForPackage(pkg)?.let(::startActivity)
@@ -231,42 +243,8 @@ class KeeperFlutterActivity : FlutterActivity() {
                     MonitorWorker.scheduleAllFromPrefs(applicationContext)
                     result.success(null)
                 }
-                "runMonitorNowForAll" -> {
-                    val prefs = applicationContext.getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                    val raw = prefs.getString(SERVICES_KEY, null)
-                    if (raw == null) {
-                        result.success(0)
-                        return@setMethodCallHandler
-                    }
-
-                    var count = 0
-                    try {
-                        val arr = org.json.JSONArray(raw)
-                        for (i in 0 until arr.length()) {
-                            val obj = arr.getJSONObject(i)
-                            if (!obj.optBoolean("enabled", true)) continue
-                            val pkg = obj.getString("packageName")
-                            val cls = obj.getString("serviceClass")
-                            val label = obj.getString("displayLabel")
-                            val tag = "${pkg}_${cls.replace('.', '_')}"
-
-                            val data = androidx.work.Data.Builder()
-                                .putString("packageName", pkg)
-                                .putString("serviceClass", cls)
-                                .putString("displayLabel", label)
-                                .putLong("intervalMinutes", obj.optInt("intervalMinutes", 15).toLong())
-                                .putBoolean("selfChain", false)
-                                .putBoolean("appRestartEnabled", obj.optBoolean("appRestartEnabled", false))
-                                .build()
-
-                            MonitorWorker.runNow(applicationContext, tag, data)
-                            count++
-                        }
-                    } catch (_: Exception) {
-                        // Return how many jobs were enqueued before failure.
-                    }
-                    result.success(count)
-                }
+                "runMonitorNowForAll" -> result.success(MonitorWorker.runNowForAll(applicationContext))
+                "pinWidget" -> result.success(KeeperWidget.pin(applicationContext))
                 "getEnabledAccessibilityServices" -> {
                     val raw = android.provider.Settings.Secure.getString(
                         contentResolver, "enabled_accessibility_services"

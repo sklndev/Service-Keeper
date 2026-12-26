@@ -15,6 +15,7 @@ import '../services/diagnostics_service.dart';
 import '../services/storage_service.dart';
 import '../services/system_service.dart';
 import 'service_audit_screen.dart';
+import '../widgets/keeper_dialog.dart';
 
 class AccessibilityMonitorScreen extends StatefulWidget {
   final void Function(VoidCallback refresh) onRegisterRefresh;
@@ -298,7 +299,7 @@ class _AccessibilityMonitorScreenState extends State<AccessibilityMonitorScreen>
   Future<void> _showPermissionRequiredDialog(
       String packageName, String serviceClass, String appName) async {
     if (!mounted) return;
-    final result = await showDialog<bool>(
+    final result = await showKeeperDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.permissionRequired),

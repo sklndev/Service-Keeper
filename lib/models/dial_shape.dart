@@ -53,7 +53,7 @@ class DialShape {
   /// How far the ring has opened out. It leads the scroll, so the ring stays
   /// clear of the list rising under it.
   late final double k =
-      1 - math.pow(1 - ((t - 0.05) / 0.95).clamp(0.0, 1.0), 1.8).toDouble();
+      1 - math.pow(1 - ((t - 0.05) / 0.95).clamp(0.0, 1.0), 2.2).toDouble();
 
   /// The ring turns first, so it opens at the bottom.
   late final double _turn = () {
@@ -65,8 +65,7 @@ class DialShape {
     return wrapped * (1 - done);
   }();
 
-  double ageOfSlot(int slot) =>
-      ((slot - _nowSlot - 1) % clockSlotCount + 0.5) / clockSlotCount;
+  double ageOfSlot(int slot) => slotAge(slot, now);
 
   /// The age of a time of day, in minutes from midnight.
   double ageOfTime(int minutes) =>

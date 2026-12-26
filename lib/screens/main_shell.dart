@@ -30,7 +30,10 @@ import 'service_audit_screen.dart';
 import 'settings_screen.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/surfaces.dart';
-import '../widgets/menu_item.dart';
+import '../widgets/choice_menu.dart';
+import '../widgets/whats_new.dart';
+import 'help_screen.dart';
+import '../widgets/keeper_dialog.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -136,7 +139,21 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await _countRevoked();
     await _maybeShowMigration();
     await _maybeShowForceStop();
+    await _maybeShowWhatsNew();
     await UpdateService.checkAtStart(_offerUpdate);
+  }
+
+  void _openHelp() => Navigator.push(
+      context, MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
+
+  /// Once after an update.
+  Future<void> _maybeShowWhatsNew() async {
+    if (_migrationOpen || !await whatsNewDue()) return;
+    await _uncovered();
+    if (!mounted) return;
+    await markWhatsNewSeen();
+    if (!mounted) return;
+    if (await showWhatsNew(context) && mounted) _openHelp();
   }
 
   Future<(Set<String>, Set<String>)> _accessInUse() async {
@@ -181,7 +198,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         '${material.formatTimeOfDay(TimeOfDay.fromDateTime(stop.time))}';
     final name = stop.name;
     final packageName = stop.packageName;
-    final open = await showDialog<bool>(
+    final open = await showKeeperDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.forceStopTitle),
@@ -392,7 +409,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   void _showShizukuWarning() {
-    showDialog(
+    showKeeperDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.shizukuRequired),
@@ -442,15 +459,31 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   /// The app menu that every tab's header carries.
-  Widget _buildOverflow() => PopupMenuButton<String>(
+  Widget _buildOverflow() {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    return Builder(
+      builder: (button) => IconButton(
+        tooltip: MaterialLocalizations.of(context).showMenuTooltip,
         icon: const Icon(Icons.more_vert),
-        style: Surfaces.of(context).iconButton(Theme.of(context).colorScheme) ??
+        style: Surfaces.of(context).iconButton(cs) ??
             IconButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-              foregroundColor:
-                  Theme.of(context).colorScheme.onSecondaryContainer,
+              backgroundColor: cs.secondaryContainer,
+              foregroundColor: cs.onSecondaryContainer,
             ),
-        onSelected: (v) {
+        onPressed: () async {
+          final v = await showChoiceMenu<String>(button, options: [
+            if (_undoAction != null)
+              MenuOption('undo', l10n.undoAction(_undoLabel ?? l10n.lastAction),
+                  icon: Icons.undo),
+            MenuOption('history', l10n.history,
+                icon: Icons.history, gap: _undoAction != null),
+            MenuOption('settings', l10n.settings,
+                icon: Icons.settings_outlined),
+            MenuOption('help', l10n.help, icon: Icons.help_outline, gap: true),
+            MenuOption('about', l10n.about, icon: Icons.info_outline),
+          ]);
+          if (!mounted) return;
           if (v == 'undo') _undoAction?.call();
           if (v == 'history') {
             Navigator.push(
@@ -470,24 +503,15 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               }
             });
           }
+          if (v == 'help') _openHelp();
           if (v == 'about') {
             Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const AboutScreen()));
           }
         },
-        itemBuilder: (_) => [
-          if (_undoAction != null) ...[
-            iconMenuItem('undo', Icons.undo,
-                context.l10n.undoAction(_undoLabel ?? context.l10n.lastAction)),
-            const PopupMenuDivider(),
-          ],
-          iconMenuItem('history', Icons.history, context.l10n.history),
-          iconMenuItem(
-              'settings', Icons.settings_outlined, context.l10n.settings),
-          const PopupMenuDivider(),
-          iconMenuItem('about', Icons.info_outline, context.l10n.about),
-        ],
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -671,30 +695,37 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       onClose: selection.onClearSelection,
       onRestart: selection.onRestartSelected,
       onRemove: selection.onRemoveSelected,
-      menu: PopupMenuButton<String>(
-        onSelected: (v) {
-          switch (v) {
-            case 'enable':
-              selection.onEnableSelected();
-            case 'disable':
-              selection.onDisableSelected();
-            case 'configure':
-              selection.onConfigureSelected();
-            case 'select_all':
-              selection.onSelectAll();
-            case 'invert':
-              selection.onInvertSelection();
-          }
-        },
-        itemBuilder: (_) => [
-          iconMenuItem(
-              'enable', Icons.play_arrow_outlined, l10n.enableMonitoring),
-          iconMenuItem('disable', Icons.block_outlined, l10n.disableMonitoring),
-          iconMenuItem('configure', Icons.tune_outlined, l10n.configure),
-          const PopupMenuDivider(),
-          iconMenuItem('select_all', Icons.select_all, l10n.selectAll),
-          iconMenuItem('invert', Icons.flip, l10n.invertSelection),
-        ],
+      menu: Builder(
+        builder: (button) => IconButton(
+          tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+          icon: const Icon(Icons.more_vert),
+          onPressed: () async {
+            final v = await showChoiceMenu<String>(button, options: [
+              MenuOption('enable', l10n.enableMonitoring,
+                  icon: Icons.play_arrow_outlined),
+              MenuOption('disable', l10n.disableMonitoring,
+                  icon: Icons.block_outlined),
+              MenuOption('configure', l10n.configure,
+                  icon: Icons.tune_outlined),
+              MenuOption('select_all', l10n.selectAll,
+                  icon: Icons.select_all, gap: true),
+              MenuOption('invert', l10n.invertSelection, icon: Icons.flip),
+            ]);
+            if (!mounted) return;
+            switch (v) {
+              case 'enable':
+                selection.onEnableSelected();
+              case 'disable':
+                selection.onDisableSelected();
+              case 'configure':
+                selection.onConfigureSelected();
+              case 'select_all':
+                selection.onSelectAll();
+              case 'invert':
+                selection.onInvertSelection();
+            }
+          },
+        ),
       ),
     );
   }
@@ -758,7 +789,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       Finish.liquid => CustomPaint(
           painter: const GlassShadow(),
           child: LiquidGlass(
-              tint: cs.primaryContainer.withValues(alpha: 0.35),
+              tint: cs.primaryContainer.withValues(alpha: 0.28),
               child: button)),
     };
   }

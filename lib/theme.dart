@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'look.dart';
 import 'widgets/slider_thumbs.dart';
 import 'widgets/surfaces.dart';
+import 'widgets/glass_rim.dart';
 
 // Midpoint of the icon's cyan-teal gradient
 const brandSeed = Color(0xFF00C4A8);
@@ -104,10 +105,13 @@ ThemeData _styled(ThemeData theme, Look look) {
               : surfaces.button)));
   ButtonStyle morph(ButtonStyle? style) =>
       (style ?? const ButtonStyle()).copyWith(shape: shape);
-  // On iOS only floating buttons are glass.
-  final glass = look.buttons != Finish.solid && !ios;
-  final rounded = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(surfaces.dialog));
+  final glass = look.buttons != Finish.solid;
+  final liquid = surfaces.liquid;
+  final rounded = liquid
+      ? GlassShape(
+          borderRadius: BorderRadius.circular(surfaces.dialog), dark: dark)
+      : RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(surfaces.dialog));
 
   return theme.copyWith(
     extensions: [surfaces],
@@ -117,33 +121,36 @@ ThemeData _styled(ThemeData theme, Look look) {
     highlightColor: holo ? mark.withValues(alpha: 0.4) : null,
     filledButtonTheme: FilledButtonThemeData(
         style: morph(theme.filledButtonTheme.style).copyWith(
-      elevation: style == AppStyle.oreo
+      elevation: style == AppStyle.oreo && !glass
           ? const WidgetStatePropertyAll<double>(2)
           : null,
       side: glass ? surfaces.glassSide(theme.brightness) : null,
       backgroundBuilder: glass ? surfaces.buttonSheen : null,
     )),
-    outlinedButtonTheme:
-        OutlinedButtonThemeData(style: morph(theme.outlinedButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: morph(theme.outlinedButtonTheme.style).copyWith(
+      side: glass ? surfaces.glassSide(theme.brightness) : null,
+      backgroundBuilder: surfaces.buttonSheen,
+    )),
     textButtonTheme:
         TextButtonThemeData(style: morph(theme.textButtonTheme.style)),
     // Icon buttons were always round.
     iconButtonTheme: IconButtonThemeData(
-        style: old
+        style: old && !liquid
             ? theme.iconButtonTheme.style
             : morph(theme.iconButtonTheme.style)),
     dialogTheme: theme.dialogTheme.copyWith(
+      // The screen behind is blurred, or it has to be hidden.
+      backgroundColor: liquid
+          ? cs.surfaceContainerHigh.withValues(alpha: look.blur ? 0.66 : 0.97)
+          : null,
+      elevation: liquid ? 0 : null,
       shape: rounded,
       titleTextStyle: holo
           ? text.titleLarge?.copyWith(color: mark)
           : ios
               ? text.titleMedium?.copyWith(fontWeight: FontWeight.w600)
               : null,
-    ),
-    popupMenuTheme: theme.popupMenuTheme.copyWith(
-      color: cs.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(surfaces.menu)),
     ),
     appBarTheme: !surfaces.platform
         ? theme.appBarTheme
@@ -178,6 +185,14 @@ ThemeData _styled(ThemeData theme, Look look) {
             backButtonIconBuilder: (_) =>
                 const Icon(Icons.arrow_back_ios_new, size: 20)),
     chipTheme: switch (style) {
+      _ when liquid => theme.chipTheme.copyWith(
+          shape: GlassShape(dark: dark, raised: true),
+          side: BorderSide.none,
+          showCheckmark: false,
+          backgroundColor: surfaces.buttonFill(cs.surface),
+          selectedColor: surfaces.chosenFill(cs.primary),
+          secondaryLabelStyle: TextStyle(color: cs.onPrimary),
+        ),
       AppStyle.ios => theme.chipTheme.copyWith(
           shape: const StadiumBorder(),
           side: BorderSide.none,
@@ -207,13 +222,13 @@ ThemeData _styled(ThemeData theme, Look look) {
       _ => null,
     },
     sliderTheme: switch (style) {
-      AppStyle.ios => theme.sliderTheme.copyWith(
+      _ when ios || liquid => theme.sliderTheme.copyWith(
           trackHeight: 6,
           activeTrackColor: cs.primary,
           inactiveTrackColor: cs.onSurface.withValues(alpha: 0.12),
           activeTickMarkColor: Colors.transparent,
           inactiveTickMarkColor: Colors.transparent,
-          thumbShape: const CapsuleThumb(),
+          thumbShape: CapsuleThumb(glass: liquid, dark: dark),
           // Unseen, but it keeps the slider easy to grab.
           overlayColor: Colors.transparent,
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 24),
@@ -259,7 +274,7 @@ ThemeData _styled(ThemeData theme, Look look) {
       _ => null,
     },
     inputDecorationTheme: switch (style) {
-      AppStyle.ios => InputDecorationTheme(
+      _ when ios || liquid => InputDecorationTheme(
           filled: true,
           fillColor: cs.onSurface.withValues(alpha: 0.07),
           border: const OutlineInputBorder(
@@ -273,11 +288,17 @@ ThemeData _styled(ThemeData theme, Look look) {
         ),
       _ => null,
     },
-    snackBarTheme: !old
-        ? null
-        : theme.snackBarTheme.copyWith(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(2))),
+    snackBarTheme: liquid
+        ? theme.snackBarTheme.copyWith(
+            elevation: 0,
+            backgroundColor: cs.inverseSurface.withValues(alpha: 0.9),
+            shape: GlassShape(
+                borderRadius: BorderRadius.circular(26), dark: !dark))
+        : !old
+            ? null
+            : theme.snackBarTheme.copyWith(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(2))),
     pageTransitionsTheme: switch (style) {
       AppStyle.ios => const PageTransitionsTheme(builders: {
           TargetPlatform.android: CupertinoPageTransitionsBuilder(),

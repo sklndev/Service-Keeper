@@ -113,14 +113,13 @@ class M3ESwipeAction {
                           icon,
                           const SizedBox(height: 2.0),
                           DefaultTextStyle(
-                            style:
-                                (theme.textTheme.labelSmall ??
-                                        const TextStyle())
-                                    .copyWith(
-                                      color: effectiveFg,
-                                      fontSize: 10.0,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                            style: (theme.textTheme.labelSmall ??
+                                    const TextStyle())
+                                .copyWith(
+                              color: effectiveFg,
+                              fontSize: 10.0,
+                              fontWeight: FontWeight.w600,
+                            ),
                             child: label!,
                           ),
                         ],
