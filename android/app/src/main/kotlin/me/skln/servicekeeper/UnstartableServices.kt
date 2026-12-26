@@ -7,10 +7,11 @@ import android.provider.Settings
 
 /**
  * Services that Android lets only their own app start, and that every other way failed to
- * bring back. They are left alone until they run again, instead of failing at each check.
+ * bring back. They are left alone instead of failing at each check.
  *
- * Stored per "pkg/cls": true if opening the app did not help either. Without that, turning
- * on "app relaunch" makes the service worth another try.
+ * Stored per "pkg/cls": true if opening the app did not help either. That only counts while
+ * [RelaunchHolds] still remembers it, a day or until a reboot or a manual restart. After
+ * that, "app relaunch" makes the service worth another try.
  */
 internal object UnstartableServices {
     private fun prefs(context: Context) =
@@ -26,7 +27,8 @@ internal object UnstartableServices {
     }
 
     fun contains(context: Context, pkg: String, cls: String, appRestartEnabled: Boolean): Boolean =
-        applies(prefs(context).all["$pkg/$cls"] as? Boolean, appRestartEnabled) && isRefused(context, pkg, cls)
+        applies(relaunchTried(context, pkg, cls, prefs(context).all["$pkg/$cls"]), appRestartEnabled) &&
+            isRefused(context, pkg, cls)
 
     internal fun applies(relaunchTried: Boolean?, appRestartEnabled: Boolean) =
         relaunchTried != null && (relaunchTried || !appRestartEnabled)
@@ -35,8 +37,14 @@ internal object UnstartableServices {
     fun all(context: Context): Map<String, Boolean> =
         prefs(context).all.mapNotNull { (key, tried) ->
             val pkg = key.substringBefore('/')
-            if (tried is Boolean && isRefused(context, pkg, key.substringAfter('/'))) key to tried else null
+            val cls = key.substringAfter('/')
+            val stillTried = relaunchTried(context, pkg, cls, tried)
+            if (stillTried != null && isRefused(context, pkg, cls)) key to stillTried else null
         }.toMap()
+
+    /** The stored mark, where a failed relaunch counts only while it is remembered. */
+    private fun relaunchTried(context: Context, pkg: String, cls: String, stored: Any?) =
+        (stored as? Boolean)?.let { it && RelaunchHolds.wasUseless(context, pkg, cls) }
 
     fun keys(context: Context): Set<String> = prefs(context).all.keys
 
