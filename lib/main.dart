@@ -1,12 +1,23 @@
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'app_settings_notifier.dart';
 import 'l10n/l10n.dart';
+import 'look.dart';
+import 'screens/main_shell.dart';
 import 'screens/splash_screen.dart';
+import 'screens/welcome_screen.dart';
+import 'widgets/whats_new.dart';
+import 'services/keeper_backup.dart';
+import 'services/system_service.dart';
+import 'services/update_service.dart';
+import 'widgets/ui_scale.dart';
 import 'services/app_info_service.dart';
+import 'theme.dart';
+
+export 'theme.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -38,6 +49,25 @@ void callbackDispatcher() {
   });
 }
 
+/// Jobs that DartWorker.kt runs while the app is closed.
+@pragma('vm:entry-point')
+Future<void> backgroundMain(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  var ok = true;
+  try {
+    switch (args.first) {
+      case 'backup':
+        await KeeperBackup.exportScheduled();
+      case 'updates':
+        await UpdateService.checkInBackground();
+    }
+  } catch (_) {
+    ok = false;
+  }
+  await const MethodChannel('me.skln.servicekeeper/shizuku')
+      .invokeMethod('taskDone', {'ok': ok});
+}
+
 Future<void> _checkAndRestart(
     String packageName, String serviceClass, String label) async {
   // Native shell execution is not directly available in the Dart isolate;
@@ -64,63 +94,29 @@ void main() async {
     isInDebugMode: false,
   );
 
-  runApp(const ServiceKeeperApp());
+  await loadLook(prefs);
+  final welcome = await WelcomeScreen.shouldShow();
+  // Nothing is "new" to a new install.
+  if (welcome) await markWhatsNewSeen();
+  final start = _startScreen(
+    splash: await SystemService().takeSplash(),
+    welcome: welcome,
+  );
+
+  runApp(ServiceKeeperApp(home: start));
 }
 
-// Midpoint of the icon's cyan-teal gradient
-const _brandSeed = Color(0xFF00C4A8);
-
-const _subThemes = FlexSubThemesData(
-  interactionEffects: true,
-  defaultRadius: 10,
-  elevatedButtonRadius: 10,
-  outlinedButtonRadius: 10,
-  textButtonRadius: 10,
-  filledButtonRadius: 10,
-  cardRadius: 10,
-  inputDecoratorRadius: 8,
-  inputDecoratorUnfocusedHasBorder: true,
-  dialogRadius: 16,
-  bottomSheetRadius: 16,
-  chipRadius: 8,
-  switchSchemeColor: SchemeColor.primary,
-  checkboxSchemeColor: SchemeColor.primary,
-  radioSchemeColor: SchemeColor.primary,
-  navigationBarSelectedLabelSchemeColor: SchemeColor.primary,
-  navigationBarSelectedIconSchemeColor: SchemeColor.primary,
-  navigationBarIndicatorSchemeColor: SchemeColor.primaryContainer,
-);
-
-ThemeData _buildLight(ColorScheme? dynamic, Color? seed) {
-  final scheme = dynamic ??
-      ColorScheme.fromSeed(
-          seedColor: seed ?? _brandSeed, brightness: Brightness.light);
-  return FlexColorScheme.light(
-    colorScheme: scheme,
-    surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-    blendLevel: 5,
-    subThemesData: _subThemes,
-  ).toTheme.copyWith(
-        textTheme: ThemeData.light().textTheme.apply(fontFamily: 'Inter'),
-      );
-}
-
-ThemeData _buildDark(ColorScheme? dynamic, Color? seed) {
-  final scheme = dynamic ??
-      ColorScheme.fromSeed(
-          seedColor: seed ?? _brandSeed, brightness: Brightness.dark);
-  return FlexColorScheme.dark(
-    colorScheme: scheme,
-    surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-    blendLevel: 10,
-    subThemesData: _subThemes,
-  ).toTheme.copyWith(
-        textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'Inter'),
-      );
+/// Splash on a fresh start, otherwise straight back in.
+Widget _startScreen({required bool splash, required bool welcome}) {
+  final first =
+      welcome ? const WelcomeScreen(next: MainShell()) : const MainShell();
+  return splash ? SplashScreen(next: first) : first;
 }
 
 class ServiceKeeperApp extends StatelessWidget {
-  const ServiceKeeperApp({super.key});
+  const ServiceKeeperApp({super.key, required this.home});
+
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -130,11 +126,13 @@ class ServiceKeeperApp extends StatelessWidget {
           listenable: Listenable.merge([
             materialYouNotifier,
             wallpaperSeedNotifier,
-            appLanguageNotifier
+            appLanguageNotifier,
+            lookNotifier,
           ]),
           builder: (context, _) {
             final useMY = materialYouNotifier.value;
             final seed = wallpaperSeedNotifier.value;
+            final look = lookNotifier.value;
 
             return MaterialApp(
               onGenerateTitle: (context) => context.l10n.appName,
@@ -142,11 +140,14 @@ class ServiceKeeperApp extends StatelessWidget {
               supportedLocales: AppLocalizations.supportedLocales,
               locale: appLanguageNotifier.value.locale,
               debugShowCheckedModeBanner: false,
-              theme:
-                  _buildLight(useMY ? lightDynamic : null, useMY ? seed : null),
-              darkTheme:
-                  _buildDark(useMY ? darkDynamic : null, useMY ? seed : null),
-              home: const SplashScreen(),
+              themeMode: look.shownMode,
+              theme: buildLightTheme(
+                  useMY ? lightDynamic : null, useMY ? seed : null, look),
+              darkTheme: buildDarkTheme(
+                  useMY ? darkDynamic : null, useMY ? seed : null, look),
+              builder: (context, child) =>
+                  UiScale(scale: look.scale, child: child!),
+              home: home,
             );
           },
         );

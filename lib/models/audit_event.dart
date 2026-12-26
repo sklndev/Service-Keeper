@@ -88,6 +88,11 @@ class AuditEvent {
     this.notes,
   });
 
+  /// A restart, whether it worked or not.
+  bool get isRestart =>
+      eventType == AuditEventType.restartSuccess ||
+      eventType == AuditEventType.restartFailed;
+
   Map<String, dynamic> toMap() => {
         'timestamp': timestamp.toIso8601String(),
         'package_name': packageName,

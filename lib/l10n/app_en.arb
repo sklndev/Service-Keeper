@@ -1,8 +1,6 @@
 {
   "@@locale": "en",
   "appName": "Service Keeper",
-  "appRestartOn": "on",
-  "appRestartOff": "off",
   "lastAction": "last action",
   "andSeparator": " and ",
   "restoreMissingWarning": "\n\n⚠ {count, plural, one{1 app} other{{count} apps}} not installed — monitoring disabled",
@@ -23,7 +21,7 @@
   },
   "detectedStopped": "Detected stopped",
   "restartAttempted": "Restart attempted",
-  "restartedSuccessfully": "Restarted successfully",
+  "restartedSuccessfully": "Restarted",
   "restartFailed": "Restart failed",
   "addedToMonitoring": "Added to monitoring",
   "removedFromMonitoring": "Removed from monitoring",
@@ -45,31 +43,14 @@
       }
     }
   },
-  "aboutDescription": "Keeps Android background services alive using Shizuku. Monitor, restart, and get notified when services stop unexpectedly.",
   "sourceCode": "Source code",
   "reportABug": "Report a bug",
   "openAnIssueOnGitHub": "Open an issue on GitHub",
   "openSourceLicences": "Open source licences",
-  "nowMonitoring": "Now monitoring {label}",
-  "@nowMonitoring": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "stoppedMonitoring": "Stopped monitoring {label}",
-  "@stoppedMonitoring": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
   "disabled": "Disabled",
   "monitor": "Monitor",
   "notify": "Notify",
-  "permissionRequired": "Permission Required",
+  "permissionRequired": "Permission required",
   "accessibilityPermissionRequired": "{appName} needs its Accessibility Service permission granted in Android Settings before Service Keeper can monitor it.\n\nOpen Android Settings now?",
   "@accessibilityPermissionRequired": {
     "placeholders": {
@@ -79,7 +60,7 @@
     }
   },
   "cancel": "Cancel",
-  "openSettings": "Open Settings",
+  "openSettings": "Open settings",
   "gatheringDiagnostics": "Gathering diagnostics...",
   "failedToGenerateDiagnostics": "Failed to generate diagnostics: {e}",
   "@failedToGenerateDiagnostics": {
@@ -100,20 +81,9 @@
       }
     }
   },
-  "monitoredActive": "{monitoredCount} monitored · {activeMonitored} active",
-  "@monitoredActive": {
-    "placeholders": {
-      "monitoredCount": {
-        "type": "String"
-      },
-      "activeMonitored": {
-        "type": "String"
-      }
-    }
-  },
   "history": "History",
   "managePermission": "Manage permission",
-  "reportIssue": "Report Issue",
+  "reportIssue": "Report issue",
   "active": "Active",
   "inactive": "Inactive",
   "duration5Minutes": "5 minutes",
@@ -265,44 +235,15 @@
     }
   },
   "gatheringDiagnosticsEllipsis": "Gathering diagnostics…",
-  "notificationsEnabledFor": "Notifications enabled for {displayLabel}",
-  "@notificationsEnabledFor": {
-    "placeholders": {
-      "displayLabel": {
-        "type": "String"
-      }
-    }
-  },
-  "notificationsDisabledFor": "Notifications disabled for {displayLabel}",
-  "@notificationsDisabledFor": {
-    "placeholders": {
-      "displayLabel": {
-        "type": "String"
-      }
-    }
-  },
   "shizukuRequired": "Shizuku Required",
   "shizukuSetupInstructions": "Shizuku is not active. Please:\n\n1. Install Shizuku from Play Store\n2. Enable it via Wireless Debugging\n   (Developer Options → Wireless debugging)\n3. Return to this app",
   "ok": "OK",
-  "grantPermission": "Grant Permission",
+  "grantPermission": "Grant permission",
   "appSettings": "App settings",
-  "addServices": "Add services",
   "restartAll": "Restart all",
   "viewHistory": "View history",
-  "appMonitoringSummary": "{count} {count, plural, one{service} other{services}} monitored • App restart {value}",
-  "@appMonitoringSummary": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "mode": "Mode",
-  "noServicesMonitored": "No services monitored",
-  "noMonitoredServicesHint": "Tap \"Add Service\" to browse running Android services and select which ones to keep alive.",
+  "noMonitoredServicesHint": "Pick an app and it gets restarted whenever Android stops it.",
   "durationDaysHoursMinutes": "{inDays}d {value}h {value2}m",
   "@durationDaysHoursMinutes": {
     "placeholders": {
@@ -337,27 +278,14 @@
     }
   },
   "justNow": "just now",
-  "shizukuActive": "Shizuku active{value}",
-  "@shizukuActive": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "shizukuPermissionDenied": "Shizuku: permission denied",
   "shizukuNotRunning": "Shizuku not running",
   "shizukuNotInstalled": "Shizuku not installed",
   "tapToFix": "Tap to fix →",
   "batteryOptimizationActiveChecksMayBeDelayed": "Battery optimization active — checks may be delayed",
-  "liveMonitoringInfo": "Service Keeper runs a persistent background watcher that reads Android''s activity log in real time. The moment a monitored service stops Service Keeper detects it and restarts it straight away. Interval checking is a safety net: it periodically re-checks all services to catch anything the live watcher may have missed (e.g. if Shizuku was briefly offline). It''s optional, but useful as a backup.",
+  "liveMonitoringInfo": "Each line on the dial is a restart. A red arc inside it is how long something was down.",
   "restartFallbackTip": "Tip: If a service can''t be started directly, enable app restart fallback in App settings to launch the app instead.",
-  "howTheToggleWorks": "How the toggle works",
   "off": "Off",
-  "notMonitored": "Not monitored",
-  "silentNoAlerts": "Silent, no alerts",
-  "monitorNotify": "Monitor + Notify",
-  "watchedAlerted": "Watched + alerted",
   "notificationPermissionWarning": "Notification permission required — restart alerts won''t appear",
   "serviceKeeperBackup": "Service Keeper Backup",
   "backupFailed": "Backup failed: {e}",
@@ -368,7 +296,7 @@
       }
     }
   },
-  "restoreBackup": "Restore Backup",
+  "restoreBackup": "Restore backup",
   "restoreConfirmation": "This will replace:\n• {count} {count, plural, one{service} other{services}} → {count2} from backup\n• Accessibility monitoring: {count3} entries\n• Notification monitoring: {count4} entries\n• App settings will be restored\n• Audit log: {count5} events{value}",
   "@restoreConfirmation": {
     "placeholders": {
@@ -430,8 +358,6 @@
   "configure": "Configure",
   "selectAll": "Select all",
   "invertSelection": "Invert selection",
-  "runMonitorNow": "Run monitor now",
-  "checkStatusesNow": "Check statuses now",
   "refresh": "Refresh",
   "undoAction": "Undo: {value}",
   "@undoAction": {
@@ -443,7 +369,7 @@
   },
   "settings": "Settings",
   "backup": "Backup",
-  "addService": "Add Service",
+  "addService": "Add apps",
   "services": "Services",
   "accessibility": "Accessibility",
   "notifications": "Notifications",
@@ -455,21 +381,10 @@
       }
     }
   },
-  "ofMonitored": "{monitoredCount} of {count} monitored",
-  "@ofMonitored": {
-    "placeholders": {
-      "monitoredCount": {
-        "type": "String"
-      },
-      "count": {
-        "type": "String"
-      }
-    }
-  },
   "notificationListenerPermissionInfo": "The apps listed here support Notification Listeners. Before Service Keeper can monitor one, its permission must be granted in Android Settings.",
   "notificationListenerPermissionRevocationInfo": "Disabling monitoring here does not revoke the app''s Android notification listener permission. To revoke, go to Android Settings.",
   "noThirdPartyNotificationListenersFound": "No third-party notification listeners found.",
-  "historyFor": "{appName} — History",
+  "historyFor": "{appName} history",
   "@historyFor": {
     "placeholders": {
       "appName": {
@@ -477,7 +392,7 @@
       }
     }
   },
-  "accessibilityHistory": "{appName} — Accessibility History",
+  "accessibilityHistory": "{appName} accessibility history",
   "@accessibilityHistory": {
     "placeholders": {
       "appName": {
@@ -485,7 +400,7 @@
       }
     }
   },
-  "notificationHistory": "{appName} — Notification History",
+  "notificationHistory": "{appName} notification history",
   "@notificationHistory": {
     "placeholders": {
       "appName": {
@@ -502,40 +417,18 @@
   "reEnableAttempted": "Re-enable attempted",
   "accessReEnabled": "Access re-enabled",
   "reEnableFailed": "Re-enable failed",
-  "fallback": "Fallback",
   "auto": "Auto",
   "manual": "Manual",
-  "today": "Today {time}",
-  "@today": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "yesterday": "Yesterday {time}",
-  "@yesterday": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      }
-    }
-  },
-  "configureService": "Configure Service",
-  "serviceInfo": "Service Info",
+  "configureService": "Configure service",
+  "serviceInfo": "Service info",
   "label": "Label",
   "package": "Package",
   "serviceClass": "Service class",
   "checkIntervalInfo": "How often the app verifies the service is running and restarts it if needed.",
-  "selectService": "Select Service",
   "refreshServices": "Refresh services",
-  "searchAppPackageOrService": "Search app, package or service...",
+  "searchAppPackageOrService": "Search app, package or service",
   "retry": "Retry",
-  "runningOnly": "Running only",
-  "appServicesOnly": "App Services only",
-  "appServiceInfo": "App Service = app''s own code. Pick the service related to location, tracking, or sync.",
   "noServicesDetected": "No services detected.",
-  "noMatchingServices": "No matching services.",
   "monitored": "Monitored ({monCount})",
   "@monitored": {
     "placeholders": {
@@ -544,38 +437,16 @@
       }
     }
   },
-  "available": "Available",
-  "runningCount": "{runningCount} running",
-  "@runningCount": {
-    "placeholders": {
-      "runningCount": {
-        "type": "String"
-      }
-    }
-  },
-  "monitorRunningService": "Monitor {runningCount} running {runningCount, plural, one{service} other{services}}",
-  "@monitorRunningService": {
-    "placeholders": {
-      "runningCount": {
-        "type": "int"
-      }
-    }
-  },
   "running": "Running",
-  "appService": "App Service",
   "onDemand": "On-demand",
-  "notExported": "Not Exported",
+  "notExported": "Not exported",
   "duration15Seconds": "15 seconds",
   "duration30Seconds": "30 seconds",
   "duration1Minute": "1 minute",
   "duration2Minutes": "2 minutes",
-  "resetBanners": "Reset banners?",
-  "resetBannersConfirmation": "All dismissed tips and info banners will be shown again throughout the app, as if it was just installed.",
   "reset": "Reset",
-  "appearance": "Appearance",
   "colorfulAppCards": "Colorful app cards",
   "colorfulCardsInfo": "Tints each app card and its toggle switch with colors extracted from the app''s icon.",
-  "intervalChecking": "Interval checking",
   "intervalCheckingInfo": "Service Keeper watches Android''s activity log in real time. The moment a monitored service stops — crash, force-stop, or system kill — it restarts straight away without needing a scheduled check.\n\nInterval checking is a safety net that periodically re-checks all services to catch anything the live watcher may have missed (e.g. if Shizuku was briefly offline). It''s optional.",
   "enableIntervalChecking": "Enable interval checking",
   "scheduledChecksEnabledInfo": "Services are checked on their configured schedule.",
@@ -583,7 +454,6 @@
   "shortIntervalBatteryWarning": "Intervals under 15 minutes use self-scheduling workers and drain battery faster.",
   "defaultCheckInterval": "Default check interval",
   "defaultIntervalInfo": "Applied to new services. Services with a custom interval are not affected.",
-  "aggressiveSchedulingBatteryWarning": "Alarm-based scheduling — more aggressive, higher battery use",
   "defaultIntervalDisabledInfo": "Default interval setting is disabled while interval checking is off.",
   "appRelaunch": "App relaunch",
   "appRelaunchInfo": "When a service can only be recovered by fully relaunching its app, Service Keeper briefly switches to it and back. Choose when that''s allowed to happen.",
@@ -597,16 +467,12 @@
   "relaunchLockedInfo": "Only right after you unlock the phone.",
   "relaunchWaitForMedia": "Wait while media is playing",
   "relaunchWaitForMediaInfo": "Don''t relaunch apps while music or a video is playing. They are relaunched afterwards.",
-  "banners": "Banners",
   "resetDismissedBanners": "Reset dismissed banners",
   "resetDismissedBannersInfo": "Shows all tips and info banners again throughout the app, as if it was just installed.",
-  "keepYourServicesAlive": "Keep your services alive",
   "appNotInstalled": "App not installed",
   "monitoring": "Monitoring",
-  "monitoringAndNotifications": "Monitoring and Notifications",
-  "serviceMonitoring": "Service monitoring",
   "restarting": "Restarting",
-  "notRunning": "Not Running",
+  "notRunning": "Not running",
   "unknown": "Unknown",
   "custom": " (custom)",
   "everyMinutes": "Every {minutes}m{suffix}",
@@ -627,38 +493,6 @@
         "type": "String"
       },
       "suffix": {
-        "type": "String"
-      }
-    }
-  },
-  "pendingFirstCheck": "Pending first check",
-  "checkPending": "Check pending",
-  "nextCheckHoursMinutes": "Next check in {value}h {value2}m",
-  "@nextCheckHoursMinutes": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      },
-      "value2": {
-        "type": "String"
-      }
-    }
-  },
-  "nextCheckMinutesSeconds": "Next check in {m}m {s}s",
-  "@nextCheckMinutesSeconds": {
-    "placeholders": {
-      "m": {
-        "type": "String"
-      },
-      "s": {
-        "type": "String"
-      }
-    }
-  },
-  "nextCheckSeconds": "Next check in {s}s",
-  "@nextCheckSeconds": {
-    "placeholders": {
-      "s": {
         "type": "String"
       }
     }
@@ -752,21 +586,18 @@
   "@migrationLeftOut": {"placeholders": {"count": {"type": "int"}}},
   "@migrationImportedAt": {"placeholders": {"when": {"type": "String"}}},
   "migrationBringSteps": "1. Tap the button below to open the old app\n2. Tap the ⋮ menu, then Backup\n3. In the share menu, choose \"{label}\". If you do not see it, swipe through the list or tap More\n\nYou come back here automatically to confirm the import.",
-  "welcomeTagline": "Keep your important apps running, with the permissions they need, all the time.",
-  "welcomeRunningTitle": "Keep apps running",
-  "welcomeRunningBody": "Detects when a monitored app or service is stopped and automatically restarts it.",
-  "welcomeAccessibilityTitle": "Protect accessibility access",
-  "welcomeAccessibilityBody": "Re-enables accessibility permissions if they are disabled.",
-  "welcomeNotificationTitle": "Protect notification access",
-  "welcomeNotificationBody": "Restores notification permissions if they are revoked.",
+  "welcomeHeadline": "Android stops apps.\nThis starts them again.",
+  "welcomeAccess": "Same for accessibility and notification access.",
+  "onboardSwipe": "Swipe it away",
+  "onboardBack": "It’s back",
+  "onboardGone": "It’s gone",
+  "onboardDemoStop": "Stop {name}",
+  "@onboardDemoStop": {"placeholders": {"name": {"type": "String"}}},
+  "onboardDemoNotice": "Background service was stopped and has been restarted.",
   "welcomeFreeTitle": "Free",
-  "welcomeFreeBody": "Always free",
   "welcomeSourceTitle": "Open source",
-  "welcomeSourceBody": "View the code",
   "welcomeTrackingTitle": "No tracking",
-  "welcomeTrackingBody": "No analytics",
   "welcomeDeviceTitle": "On-device only",
-  "welcomeDeviceBody": "Your data stays on your device",
   "welcomeStart": "Get started",
   "@migrationBringSteps": {"placeholders": {"label": {"type": "String"}}},
   "forceStopTitle": "Another app closed Service Keeper",
@@ -775,5 +606,437 @@
   "forceStopUnknownBody": "Something closed Service Keeper on {when}. Your services were not monitored until Service Keeper was opened again.\n\nAndroid no longer knows which app it was. If you use a task killer, battery saver or cleaning app, exclude Service Keeper there.",
   "@forceStopUnknownBody": {"placeholders": {"when": {"type": "String"}}},
   "forceStopOpenApp": "Open {app}",
-  "@forceStopOpenApp": {"placeholders": {"app": {"type": "String"}}}
+  "@forceStopOpenApp": {"placeholders": {"app": {"type": "String"}}},
+  "watchAllRunning": "All running",
+  "watchNotWatching": "Not watching",
+  "watchEmpty": "Nothing yet",
+  "watchOff": "All off",
+  "watchOffHint": "Turn an app on below",
+  "watchAppCount": "{count} apps",
+  "@watchAppCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "watchChecking": "Checking…",
+  "watchRestart": "Restart",
+  "watchFix": "Set up Shizuku",
+  "watchNoRestartHere": "No restarts",
+  "watchCheckNow": "Check now",
+  "watchShizukuUp": "Shizuku up {duration}",
+  "@watchShizukuUp": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "cardRunning": "{count, plural, =1{Running} other{{count} running}}",
+  "@cardRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cardRestarts": "{count, plural, =1{1 restart} other{{count} restarts}}",
+  "@cardRestarts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cardStopped": "{total, plural, =1{Stopped} other{{stopped} of {total} stopped}}",
+  "@cardStopped": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "stopped": {
+        "type": "int"
+      }
+    }
+  },
+  "cardOff": "Off",
+  "cardNotWatched": "Not watched",
+  "watchServicesStopped": "{count} stopped",
+  "@watchServicesStopped": {"placeholders": {"count": {"type": "int"}}},
+  "watchFailed": "{count} failed",
+  "@watchFailed": {"placeholders": {"count": {"type": "int"}}},
+  "watchCheckedAgo": "Checked {duration} ago",
+  "@watchCheckedAgo": {"placeholders": {"duration": {"type": "String"}}},
+  "watchCheckedNow": "Checked just now",
+  "sectionStopped": "Stopped",
+  "sectionRunning": "Running",
+  "sectionOff": "Off",
+  "unstartable": "Can''t be started",
+  "cardUnstartable": "{count} can''t be started",
+  "@cardUnstartable": {"placeholders": {"count": {"type": "int"}}},
+  "watchRunning": "{count} running",
+  "@watchRunning": {"placeholders": {"count": {"type": "int"}}},
+  "unstartableHint": "Android only lets the app itself start this service, so Service Keeper stopped trying. It may still run when the app needs it.",
+  "unstartableToast": "Only {name} itself can start this.",
+  "@unstartableToast": {"placeholders": {"name": {"type": "String"}}},
+  "sectionRevoked": "Revoked",
+  "sectionWatched": "Watching",
+  "sectionNotWatched": "Not watched",
+  "accessOn": "Access on",
+  "accessRevoked": "Access revoked",
+  "accessOff": "Access off",
+  "accessAllOn": "All access on",
+  "accessRevokedCount": "{count} revoked",
+  "@accessRevokedCount": {"placeholders": {"count": {"type": "int"}}},
+  "accessNothing": "Nothing watched",
+  "accessWatched": "{watched} of {total} watched",
+  "@accessWatched": {"placeholders": {"watched": {"type": "int"}, "total": {"type": "int"}}},
+  "swipeManage": "Manage",
+  "swipeStop": "Stop",
+  "openSettings": "Open settings",
+  "accessFix": "Fix",
+  "alertsOff": "Turn alerts off",
+  "alertsOn": "Turn alerts on",
+  "onboardNext": "Next",
+  "onboardFinish": "Start using Service Keeper",
+  "onboardModeOff": "Left alone until you turn it back on.",
+  "onboardModeMonitor": "Stopped services are restarted quietly.",
+  "onboardModeNotify": "Restarted, with a notification each time.",
+  "onboardPermTitle": "Permissions",
+  "onboardPermBody": "Used only on this phone.",
+  "onboardPermShizuku": "Required to restart apps.",
+  "onboardPermBatteryTitle": "Battery optimization",
+  "onboardPermBattery": "Keeps the checks running.",
+  "onboardPermNotifications": "Tells you about restarts.",
+  "onboardAllow": "Allow",
+  "onboardAllowed": "Allowed",
+  "onboardGet": "Get it",
+  "onboardOpen": "Open",
+  "onboardGetHint": "Shizuku is a free app. Install it, then come back here.",
+  "onboardStartHint": "Shizuku is installed but not running. Start it there, then come back here.",
+  "watchRestarted": "{name} restarted",
+  "@watchRestarted": {"placeholders": {"name": {"type": "String"}}},
+  "onboardFinishWithout": "Finish without Shizuku",
+  "cardRestarting": "{done} of {total} services restarted",
+  "@cardRestarting": {"placeholders": {"done": {"type": "int"}, "total": {"type": "int"}}},
+  "cardMore": "More",
+  "rowChecked": "checked {when}",
+  "@rowChecked": {"placeholders": {"when": {"type": "String"}}},
+  "swipeOff": "On or off",
+  "keeperOff": "Service Keeper off for {duration}",
+  "@keeperOff": {"placeholders": {"duration": {"type": "String"}}},
+  "keeperWasOff": "Service Keeper was off",
+  "gapStopped": "force stopped",
+  "gapMemory": "low memory",
+  "gapCrash": "crashed",
+  "gapUpdate": "updated",
+  "gapPhoneOff": "phone was off",
+  "gapSystem": "stopped by Android",
+  "toastServiceOff": "{name} is no longer watched",
+  "@toastServiceOff": {"placeholders": {"name": {"type": "String"}}},
+  "toastServiceMonitor": "{name} will now restart silently",
+  "@toastServiceMonitor": {"placeholders": {"name": {"type": "String"}}},
+  "toastServiceNotify": "{name} will now restart and notify you",
+  "@toastServiceNotify": {"placeholders": {"name": {"type": "String"}}},
+  "toastA11yOff": "Accessibility for {name} is no longer watched",
+  "@toastA11yOff": {"placeholders": {"name": {"type": "String"}}},
+  "toastA11yMonitor": "Accessibility for {name} will now be restored silently",
+  "@toastA11yMonitor": {"placeholders": {"name": {"type": "String"}}},
+  "toastA11yNotify": "Accessibility for {name} will now be restored, and you get a notification",
+  "@toastA11yNotify": {"placeholders": {"name": {"type": "String"}}},
+  "toastListenerOff": "Notification access for {name} is no longer watched",
+  "@toastListenerOff": {"placeholders": {"name": {"type": "String"}}},
+  "toastListenerMonitor": "Notification access for {name} will now be restored silently",
+  "@toastListenerMonitor": {"placeholders": {"name": {"type": "String"}}},
+  "toastListenerNotify": "Notification access for {name} will now be restored, and you get a notification",
+  "@toastListenerNotify": {"placeholders": {"name": {"type": "String"}}},
+  "lookTheme": "Theme",
+  "lookSystem": "System",
+  "lookLight": "Light",
+  "lookDark": "Dark",
+  "lookBlack": "Pure black dark theme",
+  "lookColour": "Colour",
+  "lookWallpaper": "Wallpaper colours",
+  "lookOwnColour": "Service Keeper teal",
+  "lookCustomColour": "Your own colour",
+  "lookPalette": "Palette",
+  "lookTonal": "Tonal spot",
+  "lookNeutral": "Neutral",
+  "lookVibrant": "Vibrant",
+  "lookExpressive": "Expressive",
+  "lookRainbow": "Rainbow",
+  "lookMonochrome": "Monochrome",
+  "lookShading": "Surface shading",
+  "lookShadingNote": "How strongly the colour tints cards and pages",
+  "lookScale": "Interface size",
+  "lookBlur": "Progressive blur",
+  "lookBlurNote": "Blurs what scrolls behind the bottom bar. Turn off if scrolling stutters",
+  "lookFont": "Font",
+  "lookFontSystem": "Phone",
+  "lookFontOwn": "Import a font file",
+  "lookFontFailed": "That file is not a font",
+  "navBar": "Navigation bar",
+  "navExpressive": "Material Expressive",
+  "navExpressiveNote": "Solid colour",
+  "navLiquid": "Liquid glass",
+  "navLiquidNote": "Bends what is behind it",
+  "navFrosted": "Frosted glass",
+  "navFrostedNote": "Blurs what is behind it",
+  "navMaterial": "Material",
+  "navMaterialNote": "Every name shown",
+  "interaction": "Interaction",
+  "haptics": "Haptic feedback",
+  "hapticsNote": "Vibration on swipes, tabs and the dial",
+  "swipeRight": "Swipe an app right",
+  "swipeLeft": "Swipe an app left",
+  "swipeNone": "Nothing",
+  "expandAll": "Expand all",
+  "collapseAll": "Collapse all",
+  "resetLook": "Reset look and feel",
+  "resetLookNote": "Appearance, navigation bar and interaction",
+  "historyToday": "Last 24 hours",
+  "historyYesterday": "Yesterday",
+  "historyEarlier": "Earlier day",
+  "historyLater": "Later day",
+  "historyQuiet": "Nothing happened then",
+  "historyRestarts": "{count, plural, =1{restart} other{restarts}}",
+  "@historyRestarts": {"placeholders": {"count": {"type": "int"}}},
+  "lookHex": "Hex code",
+  "lookKeepColour": "Keep this colour",
+  "lookForgetColour": "Remove this colour?",
+  "lookNotInBlack": "Not available with the pure black theme",
+  "lookBlackTip": "Uses true black, which saves battery on OLED screens. Surface shading and coloured backgrounds are off with it.",
+  "lookPaletteTip": "How the app builds its colours from the one you picked. Tonal spot is Android''s own style, Vibrant and Expressive are stronger, and Monochrome is only grey.",
+  "lookScaleTip": "Makes everything in the app smaller or larger. It applies when you let go.",
+  "lookBackdrop": "Background",
+  "lookBackdropTip": "Gradient is a tint that falls from the top. Mesh blends soft patches of your theme''s colours. Moving mesh lets them drift slowly, which uses a little more battery.",
+  "lookBackdropPlain": "Plain",
+  "lookBackdropGradient": "Gradient",
+  "lookBackdropMesh": "Mesh gradient",
+  "lookBackdropMeshShort": "Mesh",
+  "lookBackdropMoving": "Moving mesh gradient",
+  "lookBackdropMovingShort": "Moving mesh",
+  "lookFontTip": "Import takes a .ttf or .otf file from your phone.",
+  "lookFontOwnShort": "Imported",
+  "notificationsNote": "Restarts, Shizuku and update messages",
+  "relaunchWhen": "When to relaunch",
+  "relaunchIdleShort": "When idle",
+  "relaunchIdleFor": "Idle for at least",
+  "historyBack": "{count, plural, =1{Restarted} other{{count} services restarted}}",
+  "@historyBack": {"placeholders": {"count": {"type": "int"}}},
+  "lookFade": "Fade open cards",
+  "lookFadeNote": "The colour thins out towards the bottom",
+  "askAccess": "Ask about new access",
+  "askAccessNote": "When an app is given accessibility or notification access, asks whether to watch it",
+  "in24h": " in 24 h",
+  "downFor": "down {duration}",
+  "@downFor": {"placeholders": {"duration": {"type": "String"}}},
+  "durationSeconds": "{seconds}s",
+  "@durationSeconds": {"placeholders": {"seconds": {"type": "int"}}},
+  "historyDay": "Day",
+  "historyWeek": "Week",
+  "historyLastWeek": "Last 7 days",
+  "patternHere": "Mostly stops around {time}",
+  "@patternHere": {"placeholders": {"time": {"type": "String"}}},
+  "patternApp": "{app} mostly stops around {time}",
+  "@patternApp": {"placeholders": {"app": {"type": "String"}, "time": {"type": "String"}}},
+  "patternDays": "{days} of the last {of} days. Android may be saving battery then.",
+  "@patternDays": {"placeholders": {"days": {"type": "int"}, "of": {"type": "int"}}},
+  "patternFix": "Check its battery settings",
+  "tookTime": " in {duration}",
+  "@tookTime": {"placeholders": {"duration": {"type": "String"}}},
+  "pickerApps": "Add apps",
+  "pickerTitle": "Tap what should keep running",
+  "pickerBody": "Hold an app to choose its services.",
+  "pickerRunning": "Running now",
+  "pickerOthers": "Not running",
+  "pickerWatching": "{count, plural, =1{Watching {app}} other{Watching {app}, {count} services}}",
+  "@pickerWatching": {"placeholders": {"app": {"type": "String"}, "count": {"type": "int"}}},
+  "pickerChoose": "Choose",
+  "pickerHint": "Switch on what should keep running.",
+  "pickerIdle": "None of its services is running now.",
+  "pickerLibraries": "From libraries in the app",
+  "chooseServices": "Choose services",
+  "noMatchingApps": "No matching apps.",
+  "widgetAdd": "Put the dial on the home screen",
+  "widgetAddNote": "Resize it for the timeline or the log",
+  "widgetByHand": "Your launcher can only add it by hand, from its widgets.",
+  "lookCardOpacity": "Card opacity",
+  "lookBorder": "Card border",
+  "lookBorderColour": "Border colour",
+  "lookBorderNormal": "Default",
+  "lookBorderApp": "App colour",
+  "lookBorderAppNote": "Each card in the colour of its app",
+  "lookBorderNeedsColour": "Turn on colourful app cards to see it",
+  "lookBorderOpacity": "Border opacity",
+  "lookTilt": "Shine follows tilt",
+  "lookTiltNote": "The light on glass moves as you turn the phone. Uses a little more battery",
+  "lookCompact": "Compact card buttons",
+  "lookCompactNote": "One row at the top: mode, restart all and more",
+  "lookCardsCost": "Takes more to draw while scrolling",
+  "lookMovingCost": "Redraws all the time, so it uses more battery",
+  "lookHeavy": "Glass, moving shine and a moving background together may slow your phone and drain the battery",
+  "settingsWatching": "Watching",
+  "settingsLook": "Look and feel",
+  "settingsApp": "App",
+  "sectionMonitoring": "Monitoring",
+  "sectionStyle": "Style and colour",
+  "sectionCards": "Cards",
+  "sectionEffects": "Glass and effects",
+  "sectionGeneral": "General",
+  "help": "Help",
+  "helpDial": "What the marks mean",
+  "helpRestart": "A restart. Taller means more of them.",
+  "helpFailed": "A restart that failed",
+  "helpDown": "How long something was down",
+  "helpNow": "Now",
+  "whatsNew": "What’s new",
+  "whatsNewOk": "Got it",
+  "whatsNewMore": "How it all works",
+  "helpTopicStart": "Getting started",
+  "helpShizukuTitle": "Shizuku comes first",
+  "helpShizukuText": "Android only lets apps be restarted with extra permission. Shizuku gives it: install it, start it through Wireless debugging, then allow Service Keeper. It has to be started again after the phone reboots.",
+  "helpBatteryTitle": "Let it run in the background",
+  "helpBatteryText": "Turn off battery optimisation for Service Keeper, or Android may stop the watcher too.",
+  "helpAddTitle": "Add apps",
+  "helpAddText": "Press + on Services and tap the apps that should keep running. Hold an app to pick its services one by one.",
+  "helpTopicScreen": "The main screen",
+  "helpDialTitle": "The dial",
+  "helpDialText": "The last 24 hours, with the verdict in the middle. Tap a mark or drag round the ring to see what happened then.",
+  "helpLineTitle": "Timeline",
+  "helpLineText": "Scroll down and the dial unrolls into a timeline. + and − stretch it, and you can drag along it.",
+  "helpCardsTitle": "Apps",
+  "helpCardsText": "Grouped as Stopped, Running and Off. The line down the left of a card shows its state.",
+  "helpBarTitle": "Tabs and menu",
+  "helpBarText": "The bar at the bottom switches between Services, Accessibility and Notifications. The three dots open History, Settings and this page. Pull down to check again.",
+  "helpTopicWorking": "Working with an app",
+  "helpModeTitle": "Off, Monitor, Notify",
+  "helpModeText": "Open a card to choose. Monitor restarts quietly. Notify restarts and tells you.",
+  "helpMoreTitle": "More",
+  "helpMoreText": "History, choose services, app settings, report an issue, or remove the app. Compact card buttons in Settings puts everything in one row.",
+  "helpSwipeTitle": "Swipe",
+  "helpSwipeText": "Right restarts, left removes, and a removal can be undone for 10 seconds. Change both under Settings, Interaction.",
+  "helpSelectTitle": "Select several",
+  "helpSelectText": "Hold a card, tap the others, then restart or remove them together.",
+  "helpTopicAccess": "Accessibility and notifications",
+  "helpWatchTitle": "Access that gets switched off",
+  "helpWatchText": "Android sometimes takes these permissions away. For watched apps, Service Keeper puts them back.",
+  "helpPauseTitle": "If it keeps coming off",
+  "helpPauseText": "For notification access, after three tries in ten minutes it pauses for an hour.",
+  "helpFreshTitle": "New apps",
+  "helpFreshText": "When an app is given access, you are asked whether to watch it. The + on these tabs opens Android’s own settings.",
+  "helpTopicRestarts": "How restarting works",
+  "helpLiveTitle": "At once",
+  "helpLiveText": "It reads Android’s activity log, so a stopped service is restarted the moment it stops.",
+  "helpIntervalTitle": "Scheduled checks",
+  "helpIntervalText": "A safety net for anything missed, every 15 minutes unless you change it.",
+  "helpRelaunchTitle": "Opening the app",
+  "helpRelaunchText": "Some services only come back if their app is opened. You get a 10 second countdown with Now, Snooze and Cancel. Choose when this may happen under App relaunch.",
+  "helpUnstartableTitle": "Can’t be started",
+  "helpUnstartableText": "Some services can only be started by their own app. They are marked and left alone.",
+  "helpTopicHistory": "History",
+  "helpDayTitle": "Day",
+  "helpDayText": "Every restart on one dial. The arrows step through earlier days.",
+  "helpWeekTitle": "Week",
+  "helpWeekText": "Seven days wound into a spiral. If an app keeps stopping around the same time, it says so and links to its battery settings.",
+  "helpTopicWidget": "Home screen widget",
+  "helpPutTitle": "Add it",
+  "helpPutText": "Settings, General, Put the dial on the home screen.",
+  "helpSizeTitle": "Resize it",
+  "helpSizeText": "Small shows the dial, wide the timeline, large the dial and a log. It has a Restart button when something is stopped.",
+  "helpTopicLooks": "Make it yours",
+  "helpStyleTitle": "Styles",
+  "helpStyleText": "Six of them, from Material 3 to iOS and old Android, each with its own colours and controls.",
+  "helpGlassTitle": "Glass",
+  "helpGlassText": "Cards and controls can be frosted or liquid glass. The shine can follow how you tilt the phone. These cost some battery and smoothness.",
+  "helpTopicKeep": "Backup and updates",
+  "helpBackupTitle": "Backup",
+  "helpBackupText": "Export to a folder you choose, or switch on auto backup. Import adds to what you have. Restore replaces it.",
+  "helpUpdatesTitle": "Updates",
+  "helpUpdatesText": "Checking GitHub for a new version is off until you turn it on. It is the only time the app uses the internet.",
+  "news1Title": "A new look",
+  "news1Text": "The last 24 hours on one dial, which unrolls into a timeline.",
+  "news2Title": "How long it was down",
+  "news2Text": "A red arc on the dial, and the time on the card.",
+  "news3Title": "Why it keeps stopping",
+  "news3Text": "The week view in History finds the hour.",
+  "news4Title": "Adding apps",
+  "news4Text": "Tap an icon and it is watched.",
+  "news5Title": "Home screen widget",
+  "news5Text": "See it, and restart, without opening the app.",
+  "news6Title": "Your style",
+  "news6Text": "Six styles, liquid glass, and compact card buttons.",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "historyKeep": "Keep history for",
+  "historyKeepNote": "Older entries are deleted automatically",
+  "historyForever": "Always",
+  "resetBannersDone": "Tips and banners will show again",
+  "resetLookDone": "Look and feel reset",
+  "backupSection": "Backup and restore",
+  "backupLocal": "Choose a folder on this phone",
+  "backupLocalNote": "Backups are saved here",
+  "backupCloud": "Choose a cloud folder",
+  "backupCloudNote": "A second copy, for apps that offer their folders to Android",
+  "backupFolderClear": "Stop using this folder",
+  "backupFolderCleared": "Folder removed. The backups in it are still there.",
+  "backupImport": "Import",
+  "backupExport": "Export",
+  "backupHelp": "Import adds what the file watches to what you have now. Your history and settings stay as they are.\n\nRestore replaces everything with the file: services, history and settings. Use it when you move to another phone.",
+  "updates": "Updates",
+  "updateEvery": "Check automatically",
+  "updateEveryTip": "Asks GitHub which version is the newest. The internet permission is only needed for this, and nothing about you is sent.",
+  "updateAtStart": "When the app starts",
+  "updateAtStartShort": "At start",
+  "updateDaily": "Every day at 9 PM",
+  "updateDailyShort": "Daily",
+  "updateWeekly": "Every Monday at 9 PM",
+  "updateWeeklyShort": "Weekly",
+  "updateNever": "Never",
+  "updateNotify": "Notify me about new versions",
+  "updateNotifyBlocked": "Choose a daily or weekly check first",
+  "updateKeepFile": "Keep the file in Downloads",
+  "updateCheck": "Check for updates",
+  "updateFailed": "Couldn''t check for updates",
+  "updateNone": "You''re up to date",
+  "updateOpenPage": "Open the release page",
+  "updateSkip": "Skip this version",
+  "updateShow": "Show",
+  "updateDownloadFailed": "Couldn''t download the update",
+  "updateAvailable": "Version {version} is available",
+  "@updateAvailable": {"placeholders": {"version": {"type": "String"}}},
+  "updateInstall": "Download version {version}",
+  "@updateInstall": {"placeholders": {"version": {"type": "String"}}},
+  "historyDays": "{days} days",
+  "@historyDays": {"placeholders": {"days": {"type": "int"}}},
+  "backupSaved": "Backup saved to {count, plural, =1{1 folder} other{{count} folders}}",
+  "@backupSaved": {"placeholders": {"count": {"type": "int"}}},
+  "backupImported": "{added} added, {updated} updated",
+  "@backupImported": {"placeholders": {"added": {"type": "int"}, "updated": {"type": "int"}}},
+  "lookStyle": "Style",
+  "styleExpressive": "Expressive",
+  "styleMaterial": "Material",
+  "styleFrosted": "Frosted",
+  "lookCards": "Card finish",
+  "lookCardsTip": "Glass cards let the background through, so they look best with a mesh background. Buttons, switches and menus are set under Glass and effects.",
+  "lookButtons": "Buttons and controls",
+  "finishSolid": "Solid",
+  "finishFrostedShort": "Frosted",
+  "finishLiquidShort": "Liquid",
+  "lookMuted": "Muted colours",
+  "lookMutedNote": "A lighter, softer version of each app''s colour",
+  "backupAuto": "Auto backup",
+  "backupAutoNote": "Saves to your backup folders by itself and keeps the last 10",
+  "backupEvery": "How often",
+  "backupEveryTip": "After changes saves when you leave the app, if you changed what is watched or a setting. Daily and weekly backups also run while the app is closed.",
+  "backupChanges": "After changes, when I leave the app",
+  "backupChangesShort": "After changes",
+  "switchOn": "ON",
+  "switchOff": "OFF",
+  "lookStyleColour": "The style''s own colour",
+  "lookStripe": "Status colour on cards",
+  "lookStripeNote": "A line down the left: running, stopped or off",
+  "navOreoNote": "Fixed to the bottom, with a round button",
+  "navKitkatNote": "Tabs with a line under the open one"
 }

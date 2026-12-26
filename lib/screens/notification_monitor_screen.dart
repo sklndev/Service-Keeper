@@ -1,27 +1,33 @@
 import '../l10n/l10n.dart';
+import '../widgets/access_list.dart';
+import '../widgets/action_sheet.dart';
+import '../widgets/notice_card.dart';
+import '../widgets/report_issue.dart';
+import '../widgets/service_row.dart';
+import '../watch_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:palette_generator/palette_generator.dart';
-import 'package:service_keeper/widgets/page_banner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app_settings_notifier.dart';
 import '../services/app_info_service.dart';
-import '../services/database_service.dart';
 import '../services/diagnostics_service.dart';
-import '../services/shizuku_service.dart';
 import '../services/storage_service.dart';
 import '../services/system_service.dart';
-import '../widgets/app_group_card.dart';
 import 'service_audit_screen.dart';
+import '../widgets/keeper_dialog.dart';
 
 class NotificationMonitorScreen extends StatefulWidget {
   final void Function(VoidCallback refresh) onRegisterRefresh;
-  final PageController? pageController;
+
+  /// The app menu, shown beside refresh.
+  final Widget overflow;
+  final List<Widget> notices;
 
   const NotificationMonitorScreen({
     super.key,
     required this.onRegisterRefresh,
-    this.pageController,
+    this.overflow = const SizedBox.shrink(),
+    this.notices = const [],
   });
 
   @override
@@ -32,8 +38,6 @@ class NotificationMonitorScreen extends StatefulWidget {
 class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     with WidgetsBindingObserver {
   final _appInfo = AppInfoService();
-  final _db = DatabaseService();
-  final _shizuku = ShizukuService();
   final _storage = StorageService();
   final _system = SystemService();
 
@@ -47,11 +51,12 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       })> _notifServices = [];
   Set<String> _enabledKeys = {};
   Set<String> _monitoredKeys = {};
+
+  /// Apps the user went to give access to, in order to have them watched.
+  final _wanted = <String>{};
   Set<String> _notifOffKeys = {};
   Map<String, Uint8List?> _iconCache = {};
   Map<String, Color> _colorCache = {};
-  Map<String, bool> _expandedGroups = {};
-  bool _useAppColors = false;
   bool _loading = true;
   bool _permInfoDismissed = false;
   bool _revokeBannerDismissed = false;
@@ -74,8 +79,8 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
 
   void _onColorfulCardsChanged() {
     if (!mounted) return;
-    setState(() => _useAppColors = colorfulCardsNotifier.value);
-    if (_useAppColors) _generateColors();
+    setState(() {});
+    _generateColors();
   }
 
   @override
@@ -86,7 +91,6 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
   Future<void> _load() async {
     setState(() => _loading = true);
     final prefs = await SharedPreferences.getInstance();
-    _useAppColors = prefs.getBool('use_app_colors') ?? false;
 
     final all = await _appInfo.getInstalledServices();
     final notif = all
@@ -98,22 +102,6 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     final enabled = await _system.getEnabledNotificationListeners();
     var monKeys = await _storage.loadNotifMonitoredKeys();
     final notifOff = await _storage.loadNotifListenerNotifOffKeys();
-
-    final newKeys = enabled
-        .where((k) =>
-            !monKeys.contains(k) &&
-            notif.any((s) => '${s.packageName}/${s.serviceClass}' == k))
-        .toSet();
-    if (newKeys.isNotEmpty) {
-      monKeys = {...monKeys, ...newKeys};
-      for (final k in newKeys) {
-        final slash = k.indexOf('/');
-        if (slash >= 0) {
-          await _storage.addNotifMonitored(
-              k.substring(0, slash), k.substring(slash + 1));
-        }
-      }
-    }
 
     final validKeys =
         notif.map((s) => '${s.packageName}/${s.serviceClass}').toSet();
@@ -140,21 +128,20 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         _revokeBannerDismissed =
             prefs.getBool('notif_revoke_banner_dismissed') ?? false;
         _loading = false;
-        for (final s in notif) {
-          _expandedGroups.putIfAbsent(s.packageName, () => false);
-        }
       });
     }
     await _fetchIcons(notif.map((s) => s.packageName).toSet());
-    if (_useAppColors) _generateColors();
   }
 
   Future<void> _refreshEnabledState() async {
     final prev = Set<String>.from(_enabledKeys);
     final enabled = await _system.getEnabledNotificationListeners();
     if (!mounted) return;
+    final stored = await _storage.loadNotifMonitoredKeys();
+    if (!mounted) return;
     final newlyEnabled = enabled
         .difference(prev)
+        .where((k) => _wanted.contains(k.split('/').first))
         .where((k) => _notifServices
             .any((s) => '${s.packageName}/${s.serviceClass}' == k))
         .toSet();
@@ -162,6 +149,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         prev.difference(enabled).where(_monitoredKeys.contains).toSet();
     setState(() {
       _enabledKeys = enabled;
+      _monitoredKeys = stored;
       if (newlyEnabled.isNotEmpty)
         _monitoredKeys = {..._monitoredKeys, ...newlyEnabled};
       if (revoked.isNotEmpty)
@@ -186,38 +174,14 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       final bytes = await _appInfo.getAppIcon(pkg);
       if (bytes != null && mounted) setState(() => _iconCache[pkg] = bytes);
     }
-    if (_useAppColors) _generateColors();
+    _generateColors();
   }
 
-  Future<void> _generateColors() async {
-    final prefs = await SharedPreferences.getInstance();
-    for (final pkg in _iconCache.keys) {
-      if (_colorCache.containsKey(pkg)) continue;
-      final cached = prefs.getInt('app_color_v1_$pkg');
-      if (cached != null && mounted) {
-        setState(() => _colorCache[pkg] = Color(cached));
-      }
-    }
-    for (final pkg in _iconCache.keys) {
-      final bytes = _iconCache[pkg];
-      if (bytes == null) continue;
-      try {
-        final palette = await PaletteGenerator.fromImageProvider(
-          MemoryImage(bytes),
-          maximumColorCount: 16,
-        );
-        final color = palette.vibrantColor?.color ??
-            palette.lightVibrantColor?.color ??
-            palette.dominantColor?.color;
-        if (color != null) {
-          final cached = prefs.getInt('app_color_v1_$pkg');
-          if (cached != color.toARGB32()) {
-            await prefs.setInt('app_color_v1_$pkg', color.toARGB32());
-          }
-          if (mounted) setState(() => _colorCache[pkg] = color);
-        }
-      } catch (_) {}
-    }
+  void _generateColors() {
+    if (!colorfulCardsNotifier.value) return;
+    _appInfo.loadAppColors(_iconCache, _colorCache, (pkg, color) {
+      if (mounted) setState(() => _colorCache[pkg] = color);
+    });
   }
 
   Future<void> _toggle(
@@ -236,13 +200,10 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       await _storage.removeNotifMonitored(packageName, serviceClass);
     }
     if (mounted) {
-      final label = serviceClass.split('.').last;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(nowMonitored
-            ? context.l10n.nowMonitoring((label).toString())
-            : context.l10n.stoppedMonitoring((label).toString())),
-        duration: const Duration(seconds: 2),
-      ));
+      showWatchToast(context,
+          name: appName,
+          kind: WatchKind.listener,
+          mode: !nowMonitored ? 0 : (_notifOffKeys.contains(key) ? 1 : 2));
     }
   }
 
@@ -299,12 +260,15 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         }
       }
     }
+    if (!mounted) return;
+    showWatchToast(context,
+        name: services.first.appName, kind: WatchKind.listener, mode: state);
   }
 
   Future<void> _showPermissionRequiredDialog(
       String packageName, String serviceClass, String appName) async {
     if (!mounted) return;
-    final result = await showDialog<bool>(
+    final result = await showKeeperDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.permissionRequired),
@@ -323,6 +287,7 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
       ),
     );
     if (result == true && mounted) {
+      _wanted.add(packageName);
       await _system.openNotificationListenerSettings(
           packageName: packageName, serviceClass: serviceClass);
     }
@@ -332,25 +297,14 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     String packageName,
     String appName,
     String serviceClass,
-  ) async {
-    if (!mounted) return;
-    final diag = DiagnosticsService(_shizuku, _db);
-    var loadingOpen = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text(context.l10n.gatheringDiagnostics),
-        ]),
-      ),
-    );
-
-    try {
-      final key = '$packageName/$serviceClass';
-      final body = await diag.buildExternalServiceReport(
+  ) {
+    final key = '$packageName/$serviceClass';
+    return reportIssue(
+      context,
+      loading: context.l10n.gatheringDiagnostics,
+      title:
+          'Notification listener issue: ${serviceClass.split('.').last} ($packageName)',
+      body: (diag) => diag.buildExternalServiceReport(
         reportType: 'Notification Listener',
         packageName: packageName,
         appName: appName,
@@ -358,92 +312,38 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         isMonitored: _monitoredKeys.contains(key),
         isEnabled: _enabledKeys.contains(key),
         notificationsEnabled: !_notifOffKeys.contains(key),
-      );
-      if (!mounted) return;
-      if (loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        loadingOpen = false;
-      }
-      final label = serviceClass.split('.').last;
-      final title = 'Notification listener issue: $label ($packageName)';
-      await DiagnosticsService.openGitHubIssue(context,
-          title: title, body: body);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
-        );
-      }
-    } finally {
-      if (mounted && loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    }
+      ),
+    );
   }
 
   Future<void> _reportAppIssue(
     String packageName,
     String appName,
     List<({String serviceClass, String appName})> services,
-  ) async {
-    if (!mounted) return;
-    final diag = DiagnosticsService(_shizuku, _db);
-    var loadingOpen = true;
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 16),
-          Text(context.l10n.gatheringDiagnostics),
-        ]),
-      ),
-    );
-
-    try {
-      final snapshots = services.map((svc) {
-        final key = '$packageName/${svc.serviceClass}';
-        return DiagnosticsReportService(
-          displayLabel: svc.serviceClass.split('.').last,
-          serviceClass: svc.serviceClass,
-          isMonitored: _monitoredKeys.contains(key),
-          isEnabled: _enabledKeys.contains(key),
-          notificationsEnabled: !_notifOffKeys.contains(key),
-        );
-      }).toList();
-
-      final body = await diag.buildExternalAppReport(
-        reportType: 'Notification Listeners',
-        packageName: packageName,
-        appName: appName,
-        services: snapshots,
+  ) =>
+      reportIssue(
+        context,
+        loading: context.l10n.gatheringDiagnostics,
+        title: 'Notification listeners issue: $appName ($packageName)',
+        body: (diag) => diag.buildExternalAppReport(
+          reportType: 'Notification Listeners',
+          packageName: packageName,
+          appName: appName,
+          services: [
+            for (final svc in services)
+              DiagnosticsReportService(
+                displayLabel: svc.serviceClass.split('.').last,
+                serviceClass: svc.serviceClass,
+                isMonitored:
+                    _monitoredKeys.contains('$packageName/${svc.serviceClass}'),
+                isEnabled:
+                    _enabledKeys.contains('$packageName/${svc.serviceClass}'),
+                notificationsEnabled:
+                    !_notifOffKeys.contains('$packageName/${svc.serviceClass}'),
+              ),
+          ],
+        ),
       );
-
-      if (!mounted) return;
-      if (loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-        loadingOpen = false;
-      }
-      final title = 'Notification listeners issue: $appName ($packageName)';
-      await DiagnosticsService.openGitHubIssue(context,
-          title: title, body: body);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  context.l10n.failedToGenerateDiagnostics((e).toString()))),
-        );
-      }
-    } finally {
-      if (mounted && loadingOpen) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-    }
-  }
 
   Map<String, List<({String serviceClass, String appName})>> _grouped() {
     final groups = <String, List<({String serviceClass, String appName})>>{};
@@ -456,155 +356,83 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
     return groups;
   }
 
-  int _groupState(
-      String pkg, List<({String serviceClass, String appName})> services) {
-    final monitoredCount = services
-        .where((s) => _monitoredKeys.contains('$pkg/${s.serviceClass}'))
-        .length;
-    if (monitoredCount == 0) return 0;
-    final monitoredSvcs = services
-        .where((s) => _monitoredKeys.contains('$pkg/${s.serviceClass}'));
-    final allNotifOff = monitoredSvcs
-        .every((s) => _notifOffKeys.contains('$pkg/${s.serviceClass}'));
-    return allNotifOff ? 1 : 2;
-  }
-
-  bool _hasIssue(
-      String pkg, List<({String serviceClass, String appName})> services) {
-    final monitoredCount = services
-        .where((s) => _monitoredKeys.contains('$pkg/${s.serviceClass}'))
-        .length;
-    final activeMonitored = services
-        .where((s) =>
-            _monitoredKeys.contains('$pkg/${s.serviceClass}') &&
-            _enabledKeys.contains('$pkg/${s.serviceClass}'))
-        .length;
-    return monitoredCount > 0 && activeMonitored < monitoredCount;
-  }
-
-  String _subtitle(
-      String pkg, List<({String serviceClass, String appName})> services) {
-    final monitoredCount = services
-        .where((s) => _monitoredKeys.contains('$pkg/${s.serviceClass}'))
-        .length;
-    if (monitoredCount == 0) return context.l10n.notMonitored;
-    return context.l10n
-        .ofMonitored((monitoredCount).toString(), (services.length).toString());
-  }
-
   Widget _buildServiceTile(
     String pkg,
     ({String serviceClass, String appName}) svc,
   ) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
     final key = '$pkg/${svc.serviceClass}';
     final enabled = _enabledKeys.contains(key);
     final monitored = _monitoredKeys.contains(key);
-    final appColor = _useAppColors ? _colorCache[pkg] : null;
-    final theme = Theme.of(context);
+    final appColor = colorfulCardsNotifier.value ? _colorCache[pkg] : null;
 
-    return ListTile(
-      contentPadding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
-      title: Text(
-        svc.serviceClass.split('.').last,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            svc.serviceClass,
-            style: TextStyle(
-                fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 3),
-          _StatusChip(enabled: enabled),
+    Future<void> open() async {
+      final theme = Theme.of(context);
+      final choice = await showActionSheet(
+        context,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(svc.serviceClass.split('.').last,
+                style: theme.textTheme.titleLarge),
+            const SizedBox(height: 2),
+            Text(svc.serviceClass,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+          ],
+        ),
+        actions: [
+          SheetAction('manage', Icons.security_outlined, l10n.managePermission),
+          SheetAction('history', Icons.history, l10n.history),
+          SheetAction('report', Icons.bug_report_outlined, l10n.reportIssue),
         ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Opacity(
-            opacity: enabled ? 1.0 : 0.45,
-            child: Transform.scale(
-              scale: 0.8,
-              alignment: Alignment.centerRight,
-              child: Switch(
-                value: monitored,
-                thumbColor: WidgetStateProperty.resolveWith(
-                    (s) => s.contains(WidgetState.selected) ? appColor : null),
-                trackColor: WidgetStateProperty.resolveWith((s) =>
-                    s.contains(WidgetState.selected)
-                        ? appColor?.withValues(alpha: 0.5)
-                        : null),
-                onChanged: (_) {
-                  if (!enabled) {
-                    _showPermissionRequiredDialog(
-                        pkg, svc.serviceClass, svc.appName);
-                  } else {
-                    _toggle(pkg, svc.serviceClass, svc.appName);
-                  }
-                },
+      );
+      if (!mounted) return;
+      switch (choice) {
+        case 'manage':
+          _system.openNotificationListenerSettings(
+              packageName: pkg, serviceClass: svc.serviceClass);
+        case 'history':
+          Navigator.push(
+            this.context,
+            MaterialPageRoute(
+              builder: (_) => ServiceAuditScreen.forNotification(
+                packageName: pkg,
+                serviceClass: svc.serviceClass,
+                appName: svc.appName,
               ),
             ),
-          ),
-          PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert,
-                size: 18, color: theme.colorScheme.onSurfaceVariant),
-            padding: EdgeInsets.zero,
-            onSelected: (v) {
-              if (v == 'history') {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ServiceAuditScreen.forNotification(
-                      packageName: pkg,
-                      serviceClass: svc.serviceClass,
-                      appName: svc.appName,
-                    ),
-                  ),
-                );
-              } else if (v == 'manage_permission') {
-                _system.openNotificationListenerSettings(
-                    packageName: pkg, serviceClass: svc.serviceClass);
-              } else if (v == 'report_issue') {
-                _reportServiceIssue(pkg, svc.appName, svc.serviceClass);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: 'history',
-                child: Row(children: [
-                  Icon(Icons.history, size: 18),
-                  SizedBox(width: 8),
-                  Text(context.l10n.history),
-                ]),
-              ),
-              PopupMenuItem(
-                value: 'manage_permission',
-                child: Row(children: [
-                  Icon(Icons.security_outlined, size: 18),
-                  SizedBox(width: 8),
-                  Text(context.l10n.managePermission),
-                ]),
-              ),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                value: 'report_issue',
-                child: Row(children: [
-                  Icon(Icons.bug_report_outlined, size: 18),
-                  SizedBox(width: 8),
-                  Text(context.l10n.reportIssue),
-                ]),
-              ),
-            ],
-          ),
-        ],
-      ),
+          );
+        case 'report':
+          _reportServiceIssue(pkg, svc.appName, svc.serviceClass);
+      }
+    }
+
+    return ServiceRow(
+      title: svc.serviceClass.split('.').last,
+      status: enabled
+          ? l10n.accessOn
+          : (monitored ? l10n.accessRevoked : l10n.accessOff),
+      color: enabled ? cs.primary : (monitored ? cs.error : cs.outline),
+      on: monitored,
+      accent: appColor,
+      onTap: open,
+      onToggle: () => enabled
+          ? _toggle(pkg, svc.serviceClass, svc.appName)
+          : _showPermissionRequiredDialog(pkg, svc.serviceClass, svc.appName),
     );
+  }
+
+  Future<void> _dismissTip(String pref, VoidCallback mark) async {
+    setState(mark);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(pref, true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final groups = _grouped();
     final pkgs = groups.keys.toList()
       ..sort((a, b) {
@@ -613,154 +441,77 @@ class _NotificationMonitorScreenState extends State<NotificationMonitorScreen>
         return an.compareTo(bn);
       });
 
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    AccessApp app(String pkg) {
+      final services = groups[pkg]!;
+      final keys = [for (final s in services) '$pkg/${s.serviceClass}'];
+      final watched = keys.where(_monitoredKeys.contains);
+      return AccessApp(
+        packageName: pkg,
+        appName: services.first.appName,
+        icon: _iconCache[pkg],
+        color: colorfulCardsNotifier.value ? _colorCache[pkg] : null,
+        services: services.length,
+        watched: watched.length,
+        granted: watched.where(_enabledKeys.contains).length,
+        anyGranted: keys.any(_enabledKeys.contains),
+        silent: watched.isNotEmpty && watched.every(_notifOffKeys.contains),
+        rows: [for (final svc in services) _buildServiceTile(pkg, svc)],
+      );
+    }
 
-    return Column(
-      children: [
-        PageBanner(
-          pref: 'notif_perm_info_dismissed',
-          dismissed: _permInfoDismissed,
-          text: context.l10n.notificationListenerPermissionInfo,
-          onDismiss: () async {
-            if (mounted) setState(() => _permInfoDismissed = true);
-          },
-          icon: Icons.open_in_browser_outlined,
-          color: Theme.of(context)
-              .colorScheme
-              .primaryContainer
-              .withValues(alpha: 0.4),
-          textColor: Theme.of(context).colorScheme.onSecondaryContainer,
-          pageIndex: 2,
-          pageController: widget.pageController,
-        ),
-        PageBanner(
-          pref: 'notif_revoke_banner_dismissed',
-          dismissed: _revokeBannerDismissed,
-          text: context.l10n.notificationListenerPermissionRevocationInfo,
-          icon: Icons.info,
-          onDismiss: () async {
-            if (mounted) setState(() => _revokeBannerDismissed = true);
-          },
-          color: Theme.of(context)
-              .colorScheme
-              .tertiaryContainer
-              .withValues(alpha: 0.45),
-          textColor: Theme.of(context).colorScheme.onTertiaryContainer,
-          pageIndex: 2,
-          pageController: widget.pageController,
-        ),
-        Expanded(
-          child: pkgs.isEmpty
-              ? Center(
-                  child:
-                      Text(context.l10n.noThirdPartyNotificationListenersFound))
-              : CustomScrollView(
-                  slivers: [
-                    for (final pkg in pkgs) ...[
-                      AppGroupCard(
-                        key: ValueKey(pkg),
-                        expanded: _expandedGroups[pkg] ?? false,
-                        onToggleExpanded: () => setState(() =>
-                            _expandedGroups[pkg] =
-                                !(_expandedGroups[pkg] ?? false)),
-                        packageName: pkg,
-                        appName: groups[pkg]!.first.appName,
-                        iconBytes: _iconCache[pkg],
-                        appColor: _useAppColors ? _colorCache[pkg] : null,
-                        subtitle: _subtitle(pkg, groups[pkg]!),
-                        groupState: _groupState(pkg, groups[pkg]!),
-                        hasIssue: _hasIssue(pkg, groups[pkg]!),
-                        onGroupStateChanged: (state) =>
-                            _setGroupState(pkg, groups[pkg]!, state),
-                        menuItems: [
-                          PopupMenuItem(
-                            value: 'history',
-                            child: Row(children: [
-                              Icon(Icons.history, size: 18),
-                              SizedBox(width: 8),
-                              Text(context.l10n.history),
-                            ]),
-                          ),
-                          PopupMenuItem(
-                            value: 'manage_permission',
-                            child: Row(children: [
-                              Icon(Icons.security_outlined, size: 18),
-                              SizedBox(width: 8),
-                              Text(context.l10n.managePermission),
-                            ]),
-                          ),
-                          PopupMenuDivider(),
-                          PopupMenuItem(
-                            value: 'report_issue',
-                            child: Row(children: [
-                              Icon(Icons.bug_report_outlined, size: 18),
-                              SizedBox(width: 8),
-                              Text(context.l10n.reportIssue),
-                            ]),
-                          ),
-                        ],
-                        onMenuSelected: (v) {
-                          if (v == 'history') {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => ServiceAuditScreen.forApp(
-                                  packageName: pkg,
-                                  appName: groups[pkg]!.first.appName,
-                                ),
-                              ),
-                            );
-                          } else if (v == 'manage_permission') {
-                            _system.openNotificationListenerSettings(
-                                packageName: pkg);
-                          } else if (v == 'report_issue') {
-                            _reportAppIssue(
-                                pkg, groups[pkg]!.first.appName, groups[pkg]!);
-                          }
-                        },
-                        children: [
-                          for (final svc in groups[pkg]!)
-                            _buildServiceTile(pkg, svc),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  final bool enabled;
-
-  const _StatusChip({required this.enabled});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    const activeColor = Colors.green;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: (enabled ? activeColor : cs.surfaceContainerHighest)
-            .withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(enabled ? Icons.check_circle : Icons.cancel,
-            size: 11, color: enabled ? activeColor : cs.onSurfaceVariant),
-        const SizedBox(width: 3),
-        Text(
-          enabled ? context.l10n.active : context.l10n.inactive,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: enabled ? activeColor : cs.onSurfaceVariant,
+    return AccessList(
+      apps: [for (final pkg in pkgs) app(pkg)],
+      loading: _loading,
+      emptyIcon: Icons.notifications_outlined,
+      emptyText: l10n.noThirdPartyNotificationListenersFound,
+      overflow: widget.overflow,
+      notices: [
+        ...widget.notices,
+        if (!_permInfoDismissed)
+          NoticeCard(
+            icon: Icons.open_in_browser_outlined,
+            text: l10n.notificationListenerPermissionInfo,
+            onDismiss: () => _dismissTip(
+                'notif_perm_info_dismissed', () => _permInfoDismissed = true),
+          )
+        else if (!_revokeBannerDismissed)
+          NoticeCard(
+            icon: Icons.info_outline,
+            text: l10n.notificationListenerPermissionRevocationInfo,
+            onDismiss: () => _dismissTip('notif_revoke_banner_dismissed',
+                () => _revokeBannerDismissed = true),
           ),
-        ),
-      ]),
+      ],
+      onRefresh: _load,
+      onOpenSettings: () => _system.openNotificationListenerSettings(),
+      onMode: (pkg, mode) => _setGroupState(pkg, groups[pkg]!, mode),
+      onManage: (pkg) =>
+          _system.openNotificationListenerSettings(packageName: pkg),
+      actions: [
+        SheetAction(
+            'manage_permission', Icons.security_outlined, l10n.swipeManage),
+        SheetAction('history', Icons.history, l10n.history),
+        SheetAction(
+            'report_issue', Icons.bug_report_outlined, l10n.reportIssue),
+      ],
+      onAction: (pkg, v) {
+        final services = groups[pkg]!;
+        if (v == 'history') {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ServiceAuditScreen.forApp(
+                packageName: pkg,
+                appName: services.first.appName,
+              ),
+            ),
+          );
+        } else if (v == 'manage_permission') {
+          _system.openNotificationListenerSettings(packageName: pkg);
+        } else if (v == 'report_issue') {
+          _reportAppIssue(pkg, services.first.appName, services);
+        }
+      },
     );
   }
 }

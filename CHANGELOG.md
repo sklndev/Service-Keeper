@@ -1,5 +1,32 @@
 # Changelog
 
+## [2.0.0] - 2026-12-26
+
+A major redesign. Your watched apps, history and settings carry over.
+
+### A new look
+- **One dial for your day**: the main screen shows the last 24 hours of restarts around one dial, with how long anything was down. It unrolls into a timeline you can zoom as you scroll.
+- **Six styles**: Material 3 Expressive, Material, iOS, Frosted, Android 8 Oreo and Android 4.4 KitKat, each with its own colours, controls and navigation bar.
+- **Liquid glass**: for cards, controls and the navigation bar, with a shine that follows how you tilt the phone.
+- **Make it yours**: your own colours and palettes, backgrounds, pure black, fonts, interface size, card opacity and borders, and compact card buttons.
+- **New welcome and launch screens.**
+
+### Added
+- **Home screen widget**: the dial, a timeline or the day's log, depending on its size, with a Restart button.
+- **History by week**: a spiral of seven days that finds the hour an app keeps stopping at, with a link to its battery settings.
+- **Add apps in one tap**: a grid of apps instead of a list of services.
+- **Help page** and a **What's new** screen after updates.
+- **Ask about new access**: when an app is given accessibility or notification access, Service Keeper asks whether to watch it.
+- **Snooze a relaunch** for 1 to 15 minutes, separately for each app.
+- **Automatic backups** to folders you choose.
+- **Update checks** against GitHub, off by default. This is why the app now has the internet permission. Nothing about you is sent.
+- **Services that can't be started** are marked and left alone.
+
+### Fixed
+- Notification access is put back in a way Android accepts, and pauses when something keeps removing it.
+- Access that was switched Off is no longer watched again after a reload.
+- Animations no longer fail when they are turned off in Android.
+
 ## [1.1.5] - 2026-12-24
 
 ### Fixed

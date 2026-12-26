@@ -33,8 +33,13 @@ object AuditQueue {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val queue = appended(prefs.getString(KEY, null), event.toString())
             prefs.edit().putString(KEY, queue).apply()
+            KeeperWidget.refresh(context)
         } catch (_: Exception) {}
     }
+
+    /** The waiting events as stored, or null. */
+    fun raw(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY, null)
 
     @Synchronized
     fun trimStored(context: Context) {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/keeper_gap.dart';
 import '../models/monitored_service.dart';
 import 'database_service.dart';
 
@@ -45,8 +46,33 @@ class StorageService {
 
   // ── Accessibility monitor storage ─────────────────────────────────────────
 
+  /// When Service Keeper itself was off. Written natively, so load the restarts
+  /// or the history first. That reads the preferences afresh.
+  Future<List<KeeperGap>> loadKeeperGaps() async {
+    final prefs = await SharedPreferences.getInstance();
+    return KeeperGap.parse(prefs.getString('keeper_gaps'));
+  }
+
+  /// Watches every access found on the very first start. After that nothing is
+  /// watched without being asked for.
+  Future<void> adoptAccess(
+      Future<(Set<String>, Set<String>)> Function() find) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final a11y = prefs.containsKey(_a11yKey);
+    final notif = prefs.containsKey(_notifKey);
+    if (a11y && notif) return;
+    final (services, listeners) = await find();
+    if (!a11y) await prefs.setString(_a11yKey, jsonEncode(services.toList()));
+    if (!notif) {
+      await prefs.setString(_notifKey, jsonEncode(listeners.toList()));
+    }
+  }
+
   Future<Set<String>> loadA11yMonitoredKeys() async {
     final prefs = await SharedPreferences.getInstance();
+    // An answered notification changes it outside the app.
+    await prefs.reload();
     final raw = prefs.getString(_a11yKey);
     if (raw == null) return {};
     return Set<String>.from(jsonDecode(raw) as List);
@@ -70,6 +96,8 @@ class StorageService {
 
   Future<Set<String>> loadNotifMonitoredKeys() async {
     final prefs = await SharedPreferences.getInstance();
+    // An answered notification changes it outside the app.
+    await prefs.reload();
     final raw = prefs.getString(_notifKey);
     if (raw == null) return {};
     return Set<String>.from(jsonDecode(raw) as List);
@@ -153,6 +181,19 @@ class StorageService {
   Future<void> setGlobalIntervalEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_globalIntervalEnabledKey, enabled);
+  }
+
+  static const _defaultCheckIntervalKey = 'default_check_interval';
+
+  /// In minutes, for services without an interval of their own.
+  Future<int> getDefaultCheckInterval() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_defaultCheckIntervalKey) ?? 15;
+  }
+
+  Future<void> setDefaultCheckInterval(int minutes) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_defaultCheckIntervalKey, minutes);
   }
 
   // ── App relaunch idle gating ────────────────────────────────────────────

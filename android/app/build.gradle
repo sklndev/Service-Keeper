@@ -9,6 +9,12 @@ android {
     compileSdk 36
     ndkVersion "28.2.13676358"
 
+    // Only Google Play can read it, and F-Droid rejects it.
+    dependenciesInfo {
+        includeInApk false
+        includeInBundle false
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

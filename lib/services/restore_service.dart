@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../app_settings_notifier.dart';
+import '../look.dart';
 import '../models/audit_event.dart';
 import '../models/monitored_service.dart';
 import 'app_info_service.dart';
@@ -130,8 +131,63 @@ class RestoreService {
     await prefs.setBool('global_interval_enabled', s.globalIntervalEnabled);
     await prefs.setInt('default_check_interval', s.defaultCheckInterval);
     await prefs.setBool('use_material_you', s.useMaterialYou);
+    for (final MapEntry(:key, :value) in s.more.entries) {
+      await switch (value) {
+        final bool v => prefs.setBool(key, v),
+        final int v => prefs.setInt(key, v),
+        _ => prefs.setString(key, '$value'),
+      };
+    }
     colorfulCardsNotifier.value = s.useAppColors;
     materialYouNotifier.value = s.useMaterialYou;
+    if (s.useMaterialYou) {
+      wallpaperSeedNotifier.value =
+          await AppInfoService.getWallpaperSeedColor();
+    }
+    appLanguageNotifier.value =
+        AppLanguage.fromPreference(prefs.getString(appLanguagePreferenceKey));
+    await loadLook(prefs);
     await system.rescheduleAllMonitorWork();
+  }
+
+  /// Adds what the backup watches to what is watched now. Settings and history
+  /// stay as they are.
+  static Future<({int added, int updated})> merge(
+      PreparedRestore r, StorageService storage) async {
+    final now = {for (final s in await storage.loadServices()) s: s};
+    final updated = r.services.where(now.containsKey).length;
+    for (final s in r.services) {
+      final old = now.remove(s);
+      now[s] = old == null
+          ? s
+          : s.copyWith(
+              wasRunning: old.wasRunning,
+              lastChecked: old.lastChecked,
+              lastRestarted: old.lastRestarted);
+    }
+    await storage.saveServices(now.values.toList());
+    final a11y = await storage.loadA11yMonitoredKeys();
+    final notif = await storage.loadNotifMonitoredKeys();
+    await storage.saveA11yMonitoredKeys({...a11y, ...r.a11yKeys});
+    await storage.saveNotifMonitoredKeys({...notif, ...r.notifKeys});
+    await storage.saveA11yNotifOffKeys({
+      ...(await storage.loadA11yNotifOffKeys()).difference(r.a11yKeys),
+      ...r.a11yNotifOffKeys
+    });
+    await storage.saveNotifListenerNotifOffKeys({
+      ...(await storage.loadNotifListenerNotifOffKeys())
+          .difference(r.notifKeys),
+      ...r.notifListenerNotifOffKeys
+    });
+    await storage.saveRestoredMissingPackages(
+        {...await storage.loadRestoredMissingPackages(), ...r.missingPackages});
+    await SystemService().rescheduleAllMonitorWork();
+    return (
+      added: r.services.length -
+          updated +
+          r.a11yKeys.difference(a11y).length +
+          r.notifKeys.difference(notif).length,
+      updated: updated,
+    );
   }
 }

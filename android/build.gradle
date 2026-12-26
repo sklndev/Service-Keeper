@@ -8,6 +8,10 @@ allprojects {
 rootProject.buildDir = '../build'
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+    // Some plugins still compile against 34, which their own dependencies reject.
+    afterEvaluate {
+        if (plugins.hasPlugin("com.android.library")) android.compileSdkVersion(36)
+    }
 }
 subprojects {
     project.evaluationDependsOn(':app')

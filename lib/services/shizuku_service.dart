@@ -61,6 +61,21 @@ class ShizukuService {
     }
   }
 
+  /// Call after a failed start. True if only the service's own app can start it,
+  /// so there is no point in trying again.
+  Future<bool> noteFailedStart(MonitoredService service) async {
+    try {
+      return await _channel.invokeMethod<bool>('noteFailedStart', {
+            'packageName': service.packageName,
+            'serviceClass': service.serviceClass,
+            'appRestartEnabled': service.appRestartEnabled,
+          }) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Has the background service relaunch the app when the user is not busy, after a
   /// countdown they can stop.
   Future<void> queueRelaunch(MonitoredService service) =>

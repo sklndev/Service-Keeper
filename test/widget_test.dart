@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:service_keeper/screens/splash_screen.dart';
 import 'package:service_keeper/app_settings_notifier.dart';
 import 'package:service_keeper/l10n/l10n.dart';
 import 'package:service_keeper/main.dart';
@@ -16,12 +17,10 @@ void main() {
       tester.binding.platformDispatcher.localesTestValue = [entry.key];
       addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
 
-      await tester.pumpWidget(const ServiceKeeperApp());
+      await tester.pumpWidget(
+          const ServiceKeeperApp(home: SplashScreen(next: SizedBox())));
       await tester.pump();
       expect(find.text(entry.value), findsWidgets);
-
-      // Flush the splash screen's delayed animation timers.
-      await tester.pump(const Duration(seconds: 3));
     });
   }
 
@@ -31,11 +30,10 @@ void main() {
     appLanguageNotifier.value = AppLanguage.english;
     addTearDown(() => appLanguageNotifier.value = AppLanguage.system);
 
-    await tester.pumpWidget(const ServiceKeeperApp());
+    await tester.pumpWidget(
+        const ServiceKeeperApp(home: SplashScreen(next: SizedBox())));
     await tester.pump();
     expect(find.text('Service Keeper'), findsWidgets);
-
-    await tester.pump(const Duration(seconds: 3));
   });
 
   testWidgets('Settings switches language and saves the selected preference',

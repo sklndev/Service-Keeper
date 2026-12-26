@@ -10,13 +10,15 @@ import org.json.JSONObject
  * current relaunch-idle mode), or right after the unlock for the "locked" mode.
  */
 object PendingRelaunchQueue {
-    private const val PREFS_NAME = "FlutterSharedPreferences"
     private const val QUEUE_KEY = "flutter.pending_locked_relaunches"
 
-    /** Everything waiting, except what [RelaunchHolds] holds back. */
+    /** Everything waiting, except what [RelaunchHolds] holds back. Forgets uninstalled apps. */
     @Synchronized
-    fun waiting(context: Context): List<Entry> =
-        readAll(context).filterNot { RelaunchHolds.isHeld(context, it.packageName, it.serviceClass) }
+    fun waiting(context: Context): List<Entry> {
+        val (installed, gone) = readAll(context).partition { context.isInstalled(it.packageName) }
+        if (gone.isNotEmpty()) writeAll(context, installed)
+        return installed.filterNot { RelaunchHolds.isHeld(context, it.packageName, it.serviceClass) }
+    }
 
     @Synchronized
     fun remove(context: Context, entries: Collection<Entry>) =

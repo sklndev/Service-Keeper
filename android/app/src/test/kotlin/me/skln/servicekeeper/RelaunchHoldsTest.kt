@@ -1,5 +1,6 @@
 package me.skln.servicekeeper
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,23 @@ class RelaunchHoldsTest {
     fun missingOrBrokenValuesHoldNothing() {
         assertFalse(RelaunchHolds.isActive(null, now))
         assertFalse(RelaunchHolds.isActive("x", now))
+    }
+
+    @Test
+    fun runningAgainEndsACancelButNotASnooze() {
+        assertTrue(RelaunchHolds.endsWhenRun("${Long.MAX_VALUE} a.b.Service a.b.Other", "a.b.Other"))
+        assertFalse(RelaunchHolds.endsWhenRun("${Long.MAX_VALUE} a.b.Service", "a.b.Other"))
+        assertFalse(RelaunchHolds.endsWhenRun("${now + quarter} a.b.Service", "a.b.Service"))
+        assertFalse(RelaunchHolds.endsWhenRun(null, "a.b.Service"))
+    }
+
+    @Test
+    fun onlyCancelledAndGivenUpServicesWaitToBeSeenRunning() {
+        val stored = mapOf(
+            "a.cancelled" to "${Long.MAX_VALUE} a.S1 a.S2",
+            "a.snoozed" to "${now + quarter} a.S",
+            "a.useless/a.S" to "${now + RelaunchHolds.USELESS_MS}"
+        )
+        assertEquals(setOf("a.cancelled/a.S1", "a.cancelled/a.S2", "a.useless/a.S"), RelaunchHolds.untilRun(stored))
     }
 }

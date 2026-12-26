@@ -14,8 +14,6 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
     Worker(context, params) {
 
     companion object {
-        private const val SERVICES_KEY = "flutter.monitored_services"
-        private const val CHANNEL_ID = "service_keeper_restarts"
         private const val GROUP_KEY = "me.skln.servicekeeper.RESTARTS"
         private const val SUMMARY_ID = 999
         private var notifId = 1000
@@ -54,6 +52,27 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             WorkManager.getInstance(context).cancelAllWorkByTag(workTag)
         }
 
+        /** Checks every watched service now. Returns how many. */
+        fun runNowForAll(context: Context): Int {
+            val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(SERVICES_KEY, null) ?: return 0
+            var count = 0
+            try {
+                val arr = org.json.JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    if (!obj.optBoolean("enabled", true)) continue
+                    val pkg = obj.getString("packageName")
+                    val cls = obj.getString("serviceClass")
+                    runNow(context, "${pkg}_${cls.replace('.', '_')}", dataFor(obj, selfChain = false))
+                    count++
+                }
+            } catch (_: Exception) {
+                // Those before it are on their way.
+            }
+            return count
+        }
+
         fun runNow(context: Context, workTag: String, inputData: Data) {
             val request = OneTimeWorkRequestBuilder<MonitorWorker>()
                 .addTag(workTag)
@@ -67,7 +86,25 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             )
         }
 
+        private fun scheduledChecksOn(context: Context) =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean("flutter.global_interval_enabled", true)
+
+        private fun dataFor(obj: org.json.JSONObject, selfChain: Boolean): Data {
+            val label = obj.getString("displayLabel")
+            return Data.Builder()
+                .putString("packageName", obj.getString("packageName"))
+                .putString("serviceClass", obj.getString("serviceClass"))
+                .putString("displayLabel", label)
+                .putString("appName", obj.optString("appName", label))
+                .putLong("intervalMinutes", obj.optInt("intervalMinutes", 15).toLong())
+                .putBoolean("selfChain", selfChain)
+                .putBoolean("appRestartEnabled", obj.optBoolean("appRestartEnabled", false))
+                .build()
+        }
+
         fun scheduleAllFromPrefs(context: Context) {
+            if (!scheduledChecksOn(context)) return
             val prefs: SharedPreferences =
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val raw = prefs.getString(SERVICES_KEY, null) ?: return
@@ -78,20 +115,9 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                     if (!obj.optBoolean("enabled", true)) continue
                     val pkg = obj.getString("packageName")
                     val cls = obj.getString("serviceClass")
-                    val label = obj.getString("displayLabel")
-                    val appName = obj.optString("appName", label)
                     val interval = obj.optInt("intervalMinutes", 15).toLong()
                     val tag = "${pkg}_${cls.replace('.', '_')}"
-                    val appRestartEnabled = obj.optBoolean("appRestartEnabled", false)
-                    val data = Data.Builder()
-                        .putString("packageName", pkg)
-                        .putString("serviceClass", cls)
-                        .putString("displayLabel", label)
-                        .putString("appName", appName)
-                        .putLong("intervalMinutes", interval)
-                        .putBoolean("selfChain", interval < 15)
-                        .putBoolean("appRestartEnabled", appRestartEnabled)
-                        .build()
+                    val data = dataFor(obj, selfChain = interval < 15)
 
                     if (interval >= 15) {
                         schedule(context, tag, interval, data)
@@ -117,7 +143,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         val running = ShizukuExecutor.isServiceRunning(pkg, cls)
         if (running) {
             RelaunchHolds.onServiceRan(applicationContext, pkg, cls)
-        } else {
+        } else if (!UnstartableServices.contains(applicationContext, pkg, cls, appRestartEnabled)) {
             appendAuditEvent(
                 pkg,
                 cls,
@@ -148,7 +174,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         }
 
         // Self-chain for sub-15-min intervals
-        if (selfChain) {
+        if (selfChain && scheduledChecksOn(applicationContext)) {
             val tag = "${pkg}_${cls.replace('.', '_')}"
             scheduleOnce(applicationContext, tag, intervalMinutes, inputData)
         }
@@ -182,7 +208,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             as NotificationManager
 
         val channel = NotificationChannel(
-            CHANNEL_ID, applicationContext.appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
+            RESTART_CHANNEL_ID, applicationContext.appString(R.string.service_restarts), NotificationManager.IMPORTANCE_DEFAULT
         ).apply { description = applicationContext.appString(R.string.service_restart_notifications) }
         nm.createNotificationChannel(channel)
 
@@ -193,8 +219,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             },
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+        val notif = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -205,8 +231,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
 
         nm.notify(notifId++, notif)
 
-        val summary = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
+        val summary = NotificationCompat.Builder(applicationContext, RESTART_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(applicationContext.appString(R.string.app_name))
             .setContentText(applicationContext.appString(R.string.service_restarts))
             .setGroup(GROUP_KEY)

@@ -1,1 +1,1 @@
-Keeps background services, accessibility & notification listeners alive via Shizuku.
+Restarts the background services Android kills, using Shizuku. No root.
