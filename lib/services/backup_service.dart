@@ -19,6 +19,7 @@ class AppBackupSettings {
     'widget_backdrop': (v) => v is String,
     'widget_shape': (v) => v is String,
     'widget_icons': (v) => v is bool,
+    'picker_list': (v) => v is bool,
     'app_language': (v) => v is String,
     'relaunch_idle_mode': (v) => const {
           'always',

@@ -14,6 +14,9 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
     Worker(context, params) {
 
     companion object {
+        const val LAST_CHECK_KEY = "flutter.last_interval_check"
+        const val CHECKS_ON_KEY = "flutter.global_interval_enabled"
+
         private const val GROUP_KEY = "me.skln.servicekeeper.RESTARTS"
         private const val SUMMARY_ID = 999
         private var notifId = 1000
@@ -88,7 +91,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
 
         private fun scheduledChecksOn(context: Context) =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean("flutter.global_interval_enabled", true)
+                .getBoolean(CHECKS_ON_KEY, true)
 
         private fun dataFor(obj: org.json.JSONObject, selfChain: Boolean): Data {
             val label = obj.getString("displayLabel")
@@ -141,6 +144,13 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         if (!ShizukuExecutor.isReady()) return Result.retry()
 
         val running = ShizukuExecutor.isServiceRunning(pkg, cls)
+        // The persistent notification says when this last happened.
+        // Once a minute is enough, however many services are checked in it.
+        val checked = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now / 60_000 != checked.getLong(LAST_CHECK_KEY, 0) / 60_000) {
+            checked.edit().putLong(LAST_CHECK_KEY, now).apply()
+        }
         if (running) {
             RelaunchHolds.onServiceRan(applicationContext, pkg, cls)
         } else if (!UnstartableServices.contains(applicationContext, pkg, cls, appRestartEnabled)) {

@@ -26,6 +26,9 @@ class AppChoice {
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
+  /// Any of it, including what [suggested] leaves out.
+  bool get isRunning => services.any((s) => s.isRunning);
+
   /// What to watch if someone only says "this app": the parts of it that are
   /// running. Those Android starts itself, such as jobs and accessibility
   /// services, are left out, and so are those nobody else may start if there
@@ -47,10 +50,16 @@ class AppChoice {
     return const [];
   }
 
-  bool matches(String query) {
+  bool matches(String query) =>
+      matchesName(query) || services.any((s) => serviceMatches(s, query));
+
+  /// The app itself, not what is in it.
+  bool matchesName(String query) {
     final q = query.toLowerCase();
     return name.toLowerCase().contains(q) ||
-        packageName.toLowerCase().contains(q) ||
-        services.any((s) => s.serviceClass.toLowerCase().contains(q));
+        packageName.toLowerCase().contains(q);
   }
+
+  static bool serviceMatches(RunningService s, String query) =>
+      s.serviceClass.toLowerCase().contains(query.toLowerCase());
 }

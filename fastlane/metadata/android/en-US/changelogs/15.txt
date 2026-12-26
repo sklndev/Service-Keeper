@@ -1,0 +1,4 @@
+- Add apps can list every service, with a button to watch an app's running ones
+- Pull down on Add apps to refresh
+- The notification shows when the last check ran
+- Apps with a system-bound service running are no longer listed as not running

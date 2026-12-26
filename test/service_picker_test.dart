@@ -6,9 +6,11 @@ import 'package:service_keeper/models/monitored_service.dart';
 import 'package:service_keeper/screens/service_picker_screen.dart';
 import 'package:service_keeper/services/service_manager.dart';
 import 'package:service_keeper/services/shizuku_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('one tap watches the running part of an app', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
             const MethodChannel('me.skln.servicekeeper/shizuku'),

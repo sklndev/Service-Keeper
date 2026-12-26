@@ -16,6 +16,7 @@
     <string name="no_services_configured">No services configured</string>
     <string name="shizuku_offline">Shizuku offline</string>
     <string name="shizuku_stopped">Shizuku stopped running. Service monitoring has paused.</string>
+    <string name="last_check_at">Last check %1$s</string>
     <plurals name="monitoring_service_count">
         <item quantity="one">Monitoring %d service</item>
         <item quantity="other">Monitoring %d services</item>
