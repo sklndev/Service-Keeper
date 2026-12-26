@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../look.dart';
@@ -12,10 +13,13 @@ import '../services/service_manager.dart';
 import '../theme.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/balanced_text.dart';
+import '../widgets/connected_choice.dart';
 import '../widgets/dial_ring.dart';
 import '../widgets/expressive_loader.dart';
+import '../widgets/expressive_refresh.dart';
 import '../widgets/keeper_mark.dart';
 import '../widgets/panes.dart';
+import '../widgets/service_list.dart';
 import '../widgets/services_sheet.dart';
 import '../widgets/surfaces.dart';
 import '../widgets/wash_page.dart';
@@ -41,6 +45,9 @@ class ServicePickerScreen extends StatefulWidget {
   State<ServicePickerScreen> createState() => _ServicePickerScreenState();
 }
 
+/// Whether the apps are listed with their services, not shown as icons.
+const _listKey = 'picker_list';
+
 /// More would not fit round the logo.
 const _mostOnDial = 14;
 
@@ -58,6 +65,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
   final _now = DateTime.now();
 
   List<AppChoice> _apps = [];
+  bool _asList = false;
   bool _loading = true;
   String? _error;
 
@@ -80,6 +88,14 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
     _load();
   }
 
+  Future<void> _showAs(bool list) async {
+    setState(() => _asList = list);
+    (await SharedPreferences.getInstance()).setBool(_listKey, list);
+  }
+
+  bool _isWatched(RunningService s) =>
+      _watched.containsKey('${s.packageName}/${s.serviceClass}');
+
   @override
   void dispose() {
     _search.dispose();
@@ -87,12 +103,16 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
     super.dispose();
   }
 
-  Future<void> _load() async {
+  /// [quiet] keeps what is on screen until the new answer is in.
+  Future<void> _load({bool quiet = false}) async {
     setState(() {
-      _loading = true;
+      _loading = !quiet;
       _error = null;
     });
     try {
+      // Read before the apps show, or icons flash up for someone who lists them.
+      _asList =
+          (await SharedPreferences.getInstance()).getBool(_listKey) ?? false;
       final all = await widget.manager.listAllServices();
       _apps = AppChoice.group(all);
     } catch (e) {
@@ -135,8 +155,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
         context,
         app: app,
         icon: _icons[app.packageName],
-        isWatched: (s) =>
-            _watched.containsKey('${s.packageName}/${s.serviceClass}'),
+        isWatched: _isWatched,
         onChanged: _set,
       );
 
@@ -372,16 +391,32 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
     final wide = Panes.fit(context);
     final query = _search.text.trim();
     final found = [
-      for (final app in _apps)
+      for (final app in _asList ? const <AppChoice>[] : _apps)
         if (query.isEmpty || app.matches(query)) app
     ];
-    bool runs(AppChoice app) => app.suggested.isNotEmpty;
     final size = MediaQuery.sizeOf(context);
 
-    Widget apps({required bool intro}) => CustomScrollView(
+    Widget apps({required bool intro}) => ExpressiveRefresh(
+        onRefresh: () => _load(quiet: true),
+        child: CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          // A short list must still pull.
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            if (intro)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: ConnectedChoice(
+                  value: _asList ? 1 : 0,
+                  options: [
+                    (Icons.apps, l10n.pickerAsIcons),
+                    (Icons.view_list_outlined, l10n.pickerAsList),
+                  ],
+                  onChanged: (i) => _showAs(i == 1),
+                ),
+              ),
+            ),
+            if (intro && !_asList)
               SliverToBoxAdapter(
                 child: SmoothSize(
                   alignment: Alignment
@@ -391,21 +426,33 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
                       : const SizedBox(width: double.infinity),
                 ),
               ),
-            if (found.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                    child: Text(_apps.isEmpty
-                        ? l10n.noServicesDetected
-                        : l10n.noMatchingApps)),
-              ),
-            ..._group(l10n.pickerRunning, found.where(runs).toList()),
-            ..._group(l10n.pickerOthers, found.where((a) => !runs(a)).toList()),
+            if (_asList)
+              ServiceList(
+                apps: _apps,
+                query: query,
+                icon: _icon,
+                isWatched: _isWatched,
+                onChanged: _set,
+              )
+            else ...[
+              if (found.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                      child: Text(_apps.isEmpty
+                          ? l10n.noServicesDetected
+                          : l10n.noMatchingApps)),
+                ),
+              ..._group(
+                  l10n.pickerRunning, found.where((a) => a.isRunning).toList()),
+              ..._group(
+                  l10n.pickerOthers, found.where((a) => !a.isRunning).toList()),
+            ],
             SliverToBoxAdapter(
                 child: SizedBox(
                     height: MediaQuery.paddingOf(context).bottom + 24)),
           ],
-        );
+        ));
 
     return WashPage(
       maxWidth: 1200,
@@ -418,7 +465,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
               IconButton(
                 icon: const Icon(Icons.refresh),
                 tooltip: l10n.refreshServices,
-                onPressed: _loading ? null : _load,
+                onPressed: _loading ? null : () => _load(),
               ),
             ],
             bottom: PreferredSize(
@@ -461,7 +508,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
                       key: _stack,
                       fit: StackFit.expand,
                       children: [
-                        if (wide)
+                        if (wide && !_asList)
                           Panes(
                             left: Center(
                               child: SingleChildScrollView(
@@ -474,7 +521,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
                             right: apps(intro: false),
                           )
                         else
-                          apps(intro: true),
+                          apps(intro: !wide),
                         for (final MapEntry(:key, :value) in _flying.entries)
                           _flight(key, value),
                       ],
@@ -492,7 +539,7 @@ class _ServicePickerScreenState extends State<ServicePickerScreen>
           Text(l10n.loadingServicesFailed(_error!),
               textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _load, child: Text(l10n.retry)),
+          FilledButton(onPressed: () => _load(), child: Text(l10n.retry)),
         ]),
       );
 }

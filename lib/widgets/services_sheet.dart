@@ -8,8 +8,8 @@ import '../models/monitored_service.dart';
 import '../theme.dart';
 import 'action_sheet.dart';
 import 'app_tile.dart';
-import 'keeper_switch.dart';
 import 'plain_run.dart';
+import 'service_switch_row.dart';
 
 /// The services of one app, each with a switch for watching it.
 Future<void> showServicesSheet(
@@ -61,25 +61,8 @@ class _ServicesState extends State<_Services> {
     final small = theme.textTheme.bodySmall
         ?.copyWith(fontSize: 13, color: cs.onSurfaceVariant);
 
-    Widget row(RunningService s) {
-      final on = _on.contains(s.serviceClass);
-      return ListTile(
-        contentPadding: const EdgeInsets.only(left: 16, right: 10),
-        title: Text(s.displayServiceClass,
-            style: theme.textTheme.bodyMedium
-                ?.copyWith(fontWeight: FontWeight.w600)),
-        subtitle: Text(
-          [
-            s.isRunning ? l10n.running : l10n.notRunning,
-            if (s.isJobService) l10n.onDemand,
-            if (!s.isExported) l10n.notExported,
-          ].join(' · '),
-          style: small?.copyWith(color: s.isRunning ? cs.primary : null),
-        ),
-        trailing: KeeperSwitch(value: on, onChanged: (v) => _set(s, v)),
-        onTap: () => _set(s, !on),
-      );
-    }
+    Widget row(RunningService s) => ServiceSwitchRow(s,
+        watched: _on.contains(s.serviceClass), onChanged: (v) => _set(s, v));
 
     final own = widget.app.services.where((s) => s.isAppOwned).toList();
     final libraries = widget.app.services.where((s) => !s.isAppOwned).toList();

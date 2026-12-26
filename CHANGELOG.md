@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0] - 2026-12-26
+
+- Adding apps can switch between icons and a list of every service, with a button to watch an app's running ones.
+- Pull down on Add apps to refresh it.
+- Add apps no longer lists an app as not running when one of its system-bound services is.
+- With interval checking on, the notification shows when the last check ran.
+
 ## [2.1.1] - 2026-12-26
 
 - The widget's Restart button restarts at once, opening the app if that is allowed. Before, it only queued a check.

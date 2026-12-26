@@ -67,6 +67,11 @@ class KeeperForegroundService : Service() {
         if (key == APP_LANGUAGE_KEY) refreshLocalizedNotification()
         NewAccess.onWatchedChanged(applicationContext, key)
         if (key == SERVICES_KEY) KeeperWidget.refresh(applicationContext)
+        if (key == MonitorWorker.LAST_CHECK_KEY || key == MonitorWorker.CHECKS_ON_KEY) redrawNotification()
+    }
+
+    private fun redrawNotification() {
+        if (foregroundStarted) getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
     }
 
     private fun refreshLocalizedNotification() {
@@ -668,8 +673,13 @@ class KeeperForegroundService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (currentCount == 0) appString(R.string.no_services_configured)
-                   else appLanguageResources().getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
+        val count = if (currentCount == 0) appString(R.string.no_services_configured)
+                    else appLanguageResources().getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val checked = prefs.getLong(MonitorWorker.LAST_CHECK_KEY, 0)
+        val text = if (currentCount == 0 || checked == 0L || !prefs.getBoolean(MonitorWorker.CHECKS_ON_KEY, true)) count
+                   else "$count · " + appString(R.string.last_check_at,
+                       android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(checked)))
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_keeper)
             .setContentTitle(appString(R.string.app_name))
