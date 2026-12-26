@@ -1,4 +1,5 @@
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,6 +78,11 @@ Future<void> _checkAndRestart(
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Apache 2.0 asks for its text to travel with the font.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const ['Roboto'],
+        await rootBundle.loadString('assets/fonts/Roboto-LICENSE.txt'));
+  });
 
   final prefs = await SharedPreferences.getInstance();
   materialYouNotifier.value = prefs.getBool('use_material_you') ?? false;

@@ -257,6 +257,8 @@ const _seeds = <int?>[
         options: [
           (AppFont.inter, 'Inter', null),
           (AppFont.system, l10n.lookFontSystem, null),
+          (AppFont.oreo, 'Roboto', null),
+          (AppFont.kitkat, 'Roboto 2013', null),
           (AppFont.custom, l10n.lookFontOwn, l10n.lookFontOwnShort),
         ],
         onChanged: (font) async {

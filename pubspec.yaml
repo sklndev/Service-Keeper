@@ -77,9 +77,22 @@ flutter:
   assets:
     - lib/assets/logo-white-no-bg.png
     - lib/assets/logo-no-bg.png
+    - assets/fonts/Roboto-LICENSE.txt
   fonts:
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter.ttf
         - asset: assets/fonts/Inter-Italic.ttf
           style: italic
+    - family: RobotoKitKat
+      fonts:
+        - asset: assets/fonts/RobotoKitKat-Regular.ttf
+        - asset: assets/fonts/RobotoKitKat-Bold.ttf
+          weight: 700
+    - family: RobotoOreo
+      fonts:
+        - asset: assets/fonts/RobotoOreo-Regular.ttf
+        - asset: assets/fonts/RobotoOreo-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/RobotoOreo-Bold.ttf
+          weight: 700
