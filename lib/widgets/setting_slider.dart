@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../look.dart';
 import 'setting_row.dart';
 
@@ -19,6 +20,7 @@ class SettingSlider extends StatefulWidget {
     this.live = false,
     this.enabled = true,
     this.onBlocked,
+    this.resetTo,
   });
 
   final IconData? icon;
@@ -36,6 +38,9 @@ class SettingSlider extends StatefulWidget {
   final bool enabled;
   final VoidCallback? onBlocked;
 
+  /// The default. A button offers it while the value differs.
+  final double? resetTo;
+
   @override
   State<SettingSlider> createState() => _SettingSliderState();
 }
@@ -48,18 +53,40 @@ class _SettingSliderState extends State<SettingSlider> {
     final theme = Theme.of(context);
     final value = _dragged ?? widget.value;
     final label = '${(value * 100).round()}%';
+    final reset = widget.resetTo;
+    final percent = Text(label,
+        style: theme.textTheme.labelLarge?.copyWith(
+            color: widget.enabled
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()]));
     return SettingRow(
       icon: widget.icon,
       title: widget.title,
       tip: widget.tip,
       enabled: widget.enabled,
       onTap: widget.enabled ? null : widget.onBlocked,
-      trailing: Text(label,
-          style: theme.textTheme.labelLarge?.copyWith(
-              color: widget.enabled
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()])),
+      trailing: reset == null
+          ? percent
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              // Keeps its place, so the row doesn't move under the finger.
+              Visibility(
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                visible: widget.enabled && (value - reset).abs() * 100 >= 0.5,
+                child: IconButton(
+                  icon: const Icon(Icons.restart_alt, size: 20),
+                  tooltip: context.l10n.reset,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    Haptics.tick();
+                    widget.onChanged(reset);
+                  },
+                ),
+              ),
+              percent,
+            ]),
       below: Slider(
         value: value.clamp(widget.min, widget.max),
         min: widget.min,
