@@ -234,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
       // The native side restarts services while this screen is open.
       final loadedAt = _restartsLoadedAt;
-      if (loadedAt != null && _now.difference(loadedAt).inSeconds >= 30) {
+      if (loadedAt != null && _now.difference(loadedAt).inSeconds >= 5) {
         _loadRestarts();
       }
 
@@ -283,6 +283,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _loadRestarts([Map<String, bool>? known]) async {
     final now = DateTime.now();
     _restartsLoadedAt = now;
+    // What the native side did is queued until someone reads it.
+    await _db.importPendingEvents();
     final events =
         await _db.watchEventsSince(now.subtract(const Duration(hours: 24)));
     final gaps = await _storage.loadKeeperGaps();
