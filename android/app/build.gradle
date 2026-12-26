@@ -54,14 +54,6 @@ android {
     }
 }
 
-// Flutter gives each per-ABI APK its own version code. With one code for all of them, users
-// can switch between the small APKs and the universal one without a downgrade error.
-android.applicationVariants.configureEach { variant ->
-    variant.outputs.configureEach { output ->
-        output.versionCodeOverride = variant.versionCode
-    }
-}
-
 flutter {
     source '../..'
 }
