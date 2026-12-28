@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.1] - 2026-12-28
+
+- With app relaunch on, every scheduled check opens the app for a stopped service. Before, one relaunch that did not help paused it for a day.
+- The notification no longer says "No services configured" after Android restarts the app in the background.
+
 ## [2.2.0] - 2026-12-26
 
 - Adding apps can switch between icons and a list of every service, with a button to watch an app's running ones.

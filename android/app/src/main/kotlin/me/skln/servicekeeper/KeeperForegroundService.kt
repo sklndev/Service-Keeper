@@ -28,7 +28,6 @@ class KeeperForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "keeper_persistent"
         private const val NOTIF_ID = 1
-        private const val EXTRA_COUNT = "serviceCount"
         private const val A11Y_KEY = "flutter.a11y_monitored"
         private const val NOTIF_LISTENER_KEY = "flutter.notif_monitored"
         private const val A11Y_NOTIF_OFF_KEY = "flutter.a11y_notif_off"
@@ -40,11 +39,8 @@ class KeeperForegroundService : Service() {
         private const val RELAUNCH_CHECK_MS = 30_000L
         private var notifId = 2000
 
-        fun start(context: Context, serviceCount: Int? = null) {
-            val count = serviceCount ?: readCountFromPrefs(context)
-            val intent = Intent(context, KeeperForegroundService::class.java)
-                .putExtra(EXTRA_COUNT, count)
-            context.startForegroundService(intent)
+        fun start(context: Context) {
+            context.startForegroundService(Intent(context, KeeperForegroundService::class.java))
         }
 
         fun stop(context: Context) {
@@ -58,7 +54,6 @@ class KeeperForegroundService : Service() {
         }
     }
 
-    private var currentCount = 0
     private var foregroundStarted = false
     private val languagePreferences by lazy {
         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -67,7 +62,9 @@ class KeeperForegroundService : Service() {
         if (key == APP_LANGUAGE_KEY) refreshLocalizedNotification()
         NewAccess.onWatchedChanged(applicationContext, key)
         if (key == SERVICES_KEY) KeeperWidget.refresh(applicationContext)
-        if (key == MonitorWorker.LAST_CHECK_KEY || key == MonitorWorker.CHECKS_ON_KEY) redrawNotification()
+        if (key == SERVICES_KEY || key == MonitorWorker.LAST_CHECK_KEY || key == MonitorWorker.CHECKS_ON_KEY) {
+            redrawNotification()
+        }
     }
 
     private fun redrawNotification() {
@@ -151,7 +148,6 @@ class KeeperForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        currentCount = intent?.getIntExtra(EXTRA_COUNT, currentCount) ?: currentCount
         ensureChannel()
         startForeground(NOTIF_ID, buildNotification())
         foregroundStarted = true
@@ -673,6 +669,8 @@ class KeeperForegroundService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        // Read each time: when Android restarts the service there is no request to say how many.
+        val currentCount = readCountFromPrefs(this)
         val count = if (currentCount == 0) appString(R.string.no_services_configured)
                     else appLanguageResources().getQuantityString(R.plurals.monitoring_service_count, currentCount, currentCount)
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
