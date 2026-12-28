@@ -151,6 +151,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         if (now / 60_000 != checked.getLong(LAST_CHECK_KEY, 0) / 60_000) {
             checked.edit().putLong(LAST_CHECK_KEY, now).apply()
         }
+        if (!running && appRestartEnabled) RelaunchHolds.forgetUseless(applicationContext, pkg, cls)
         if (running) {
             RelaunchHolds.onServiceRan(applicationContext, pkg, cls)
         } else if (!UnstartableServices.contains(applicationContext, pkg, cls, appRestartEnabled)) {

@@ -469,7 +469,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     _fetchIconsAndNames(list);
     _loadRestarts(refused);
-    _system.startKeeperService(list.length);
+    _system.startKeeperService();
     // That start is what records how long the app was off before it.
     if (_loading) Timer(const Duration(seconds: 2), _loadRestarts);
     _cleanupUninstalledServices(list);

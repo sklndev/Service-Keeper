@@ -95,10 +95,9 @@ class SystemService {
     }
   }
 
-  Future<void> startKeeperService(int serviceCount) async {
+  Future<void> startKeeperService() async {
     try {
-      await _channel
-          .invokeMethod('startKeeperService', {'count': serviceCount});
+      await _channel.invokeMethod('startKeeperService');
     } on PlatformException {
       // ignore
     }

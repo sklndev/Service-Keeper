@@ -194,8 +194,7 @@ class KeeperFlutterActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "startKeeperService" -> {
-                    val count = call.argument<Int>("count") ?: 0
-                    KeeperForegroundService.start(applicationContext, count)
+                    KeeperForegroundService.start(applicationContext)
                     result.success(null)
                 }
                 "stopKeeperService" -> {

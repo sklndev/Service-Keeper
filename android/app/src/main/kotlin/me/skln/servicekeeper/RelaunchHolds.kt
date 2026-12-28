@@ -35,6 +35,10 @@ internal object RelaunchHolds {
     fun relaunchWasUseless(context: Context, pkg: String, cls: String) =
         prefs(context).edit().putString("$pkg/$cls", "${System.currentTimeMillis() + USELESS_MS}").apply()
 
+    /** A scheduled check is there to open the app again, whatever the last try did. */
+    fun forgetUseless(context: Context, pkg: String, cls: String) =
+        prefs(context).edit().remove("$pkg/$cls").apply()
+
     fun wasUseless(context: Context, pkg: String, cls: String) =
         isActive(prefs(context).getString("$pkg/$cls", null), System.currentTimeMillis(), USELESS_MS)
 

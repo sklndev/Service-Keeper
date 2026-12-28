@@ -1,0 +1,2 @@
+- With app relaunch on, every scheduled check opens the app for a stopped service
+- The notification keeps its service count and last check time after Android restarts the app
